@@ -43,6 +43,9 @@ function leaveWebsite() {
 }
 
 const GREETING = 'Please Now Login';
+/** Shown in front of the account number. It is not part of the stored account, so a typed one is dropped. */
+const PREFIX = 'GN';
+const accountOf = (typed: string) => typed.trim().replace(new RegExp(`^${PREFIX}\\s*(?=\\d{8}$)`, 'i'), '');
 
 /** Position on the 1600x738 login design. */
 const box = (x: number, y: number, w: number, h: number): CSSProperties => ({ left: `${x / 16}%`, top: `${y / 7.38}%`, width: `${w / 16}%`, height: `${h / 7.38}%` });
@@ -64,7 +67,7 @@ export function LoginScreen() {
     setBusy(true);
     setResponse({ text: 'Please Wait...', error: false });
     try {
-      await start('/auth/login', { email: String(d.get('account')), password: String(d.get('password')) });
+      await start('/auth/login', { email: accountOf(String(d.get('account'))), password: String(d.get('password')) });
     } catch (err) {
       setResponse({ text: errorMessage(err), error: true });
       setBusy(false);
@@ -88,7 +91,8 @@ export function LoginScreen() {
         <Art name="password" at={box(60, 640, 348, 64)} />
         <Art name="field" at={box(410, 580, 280, 46)} fill />
         <Art name="field" at={box(410, 654, 280, 46)} fill />
-        <input style={box(418, 585, 264, 36)} name="account" aria-label="Account" title="Account number" placeholder="00000000" autoComplete="off" autoCapitalize="none" spellCheck={false} required maxLength={254} />
+        <input className="account" style={box(418, 585, 264, 36)} name="account" aria-label="Account" title="Account number" placeholder="00000000" autoComplete="off" autoCapitalize="none" spellCheck={false} required maxLength={254} />
+        <span className="prefix" style={box(418, 585, 48, 36)} aria-hidden="true">{PREFIX}</span>
         <input style={box(418, 659, 264, 36)} name="password" type="password" aria-label="Password" autoComplete="current-password" required maxLength={128} />
         <button className="enter" style={box(742, 652, 198, 88)} aria-label="Enter" disabled={busy}>
           <img src={part('enter')} alt="" draggable={false} />
