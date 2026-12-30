@@ -100,7 +100,7 @@ walletRouter.get('/', async (req, res) => {
   res.json({ data: { balance: wallet.balance, updatedAt: wallet.updatedAt } });
 });
 
-export const transactionTypes = ['INITIAL_GRANT', 'BET', 'BET_REFUND', 'REWARD', 'ADMIN_GRANT', 'ADMIN_DEDUCTION'] as const;
+export const transactionTypes = ['INITIAL_GRANT', 'BET', 'BET_REFUND', 'REWARD', 'ADMIN_GRANT', 'ADMIN_DEDUCTION', 'TRANSFER_OUT', 'TRANSFER_IN', 'TRANSFER_REFUND'] as const;
 
 walletRouter.get('/transactions', async (req, res) => {
   const q = pageSchema.extend({ type: z.enum(transactionTypes).optional(), roundId: uuid.optional() }).parse(req.query);

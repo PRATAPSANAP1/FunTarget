@@ -5,7 +5,7 @@ import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.js';
 import { prisma } from '../src/lib/db.js';
 import { hashToken } from '../src/modules/tokens.js';
-import { admin, balanceOf, makeRoom, openRound, player, resetData, seat } from './helpers.js';
+import { admin, balanceOf, ledgerMismatches, makeRoom, openRound, player, resetData, seat } from './helpers.js';
 
 // REST only: these routes just need something that accepts emits.
 const io = { to: () => ({ emit: () => true }), in: () => ({ disconnectSockets: () => {} }) } as unknown as Server;
@@ -118,6 +118,70 @@ describe('rooms', () => {
   });
 });
 
+describe('point transfers', () => {
+  const setup = async () => {
+    const [a, b, boss] = [await player(), await player(), await admin()];
+    const names = await Promise.all([a, b].map(async (p) => (await prisma.user.findUniqueOrThrow({ where: { id: p.id } })).username));
+    const pin: string = (await api.post(`/api/v1/admin/users/${a.id}/pin`).set(auth(boss.token)).expect(201)).body.data.pin;
+    const send = (over: object = {}, token = a.token) => api.post('/api/v1/transfers').set(auth(token)).send({ to: names[1], pin, amount: 300, idempotencyKey: randomUUID(), ...over });
+    const end = (what: string, token: string, ids: string[]) => api.post(`/api/v1/transfers/${what}`).set(auth(token)).send({ ids });
+    const list = async (token: string) => (await api.get('/api/v1/transfers').set(auth(token)).expect(200)).body.data;
+    return { a, b, boss, names, pin, send, end, list };
+  };
+  it('holds the points until the receiver takes them, once', async () => {
+    const { a, b, names, send, end, list } = await setup();
+    const key = randomUUID();
+    await send({ idempotencyKey: key }).expect(201);
+    await send({ idempotencyKey: key }).expect(201); // the same request again
+    expect([await balanceOf(a.id), await balanceOf(b.id)]).toEqual([9_700, 10_000]);
+    const [t] = (await list(b.token)).receivables;
+    expect(t).toMatchObject({ account: names[0], amount: 300 });
+    expect((await list(a.token)).transferables).toMatchObject([{ id: t.id, account: names[1], amount: 300 }]);
+    await Promise.all([...Array.from({ length: 4 }, () => end('receive', b.token, [t.id])), end('reject', b.token, [t.id]), end('cancel', a.token, [t.id])]);
+    expect((await balanceOf(a.id)) + (await balanceOf(b.id))).toBe(20_000);
+    expect(await list(b.token)).toMatchObject({ receivables: [] });
+    expect(await ledgerMismatches()).toEqual([]);
+  });
+  it('gives the points back when rejected or cancelled, and only the right player can do each', async () => {
+    const { a, b, send, end, list } = await setup();
+    await send().expect(201);
+    await send({ amount: 50 }).expect(201);
+    const [second, first] = (await list(b.token)).receivables;
+    expect((await end('receive', a.token, [first.id])).body.data.settled).toBe(0); // the sender cannot take them back this way
+    expect((await end('cancel', b.token, [first.id])).body.data.settled).toBe(0);
+    expect((await end('receive', (await player()).token, [first.id])).body.data.settled).toBe(0);
+    await end('reject', b.token, [first.id]).expect(200);
+    expect(await balanceOf(a.id)).toBe(9_950);
+    await end('cancel', a.token, [second.id]).expect(200);
+    expect([await balanceOf(a.id), await balanceOf(b.id)]).toEqual([10_000, 10_000]);
+    expect(await ledgerMismatches()).toEqual([]);
+  });
+  it('refuses bad amounts, accounts and players without a PIN', async () => {
+    const { a, b, names, send } = await setup();
+    const code = async (over: object, token?: string) => (await send(over, token).expect(400)).body.error.code;
+    expect(await code({ amount: 10_001 })).toBe('INSUFFICIENT_BALANCE');
+    expect(await code({ amount: -5 })).toBe('VALIDATION_ERROR');
+    expect(await code({ amount: 1.5 })).toBe('VALIDATION_ERROR');
+    expect(await code({ to: 'nobody_here' })).toBe('UNKNOWN_ACCOUNT');
+    expect(await code({ to: names[0] })).toBe('OWN_ACCOUNT');
+    expect(await code({ to: names[0] }, b.token)).toBe('NO_PIN');
+    expect(await balanceOf(a.id)).toBe(10_000);
+    // Two at once cannot spend the same points.
+    const codes = (await Promise.all([send({ amount: 7_000 }), send({ amount: 7_000 })])).map((r) => r.status).sort();
+    expect(codes).toEqual([201, 400]);
+  });
+  it('locks the PIN after five wrong tries, until an administrator gives a new one', async () => {
+    const { a, b, boss, pin, send } = await setup();
+    const wrong = pin === '0000' ? '1111' : '0000';
+    for (let i = 0; i < 5; i++) expect((await send({ pin: wrong }).expect(400)).body.error.code).toBe('WRONG_PIN');
+    expect((await send().expect(429)).body.error.code).toBe('PIN_LOCKED');
+    await api.post(`/api/v1/admin/users/${a.id}/pin`).set(auth(b.token)).expect(403);
+    const fresh = (await api.post(`/api/v1/admin/users/${a.id}/pin`).set(auth(boss.token)).expect(201)).body.data.pin;
+    await send({ pin: fresh }).expect(201);
+    expect(JSON.stringify((await api.get(`/api/v1/admin/users/${a.id}`).set(auth(boss.token))).body)).not.toContain('argon2');
+  });
+});
+
 describe('bets over REST', () => {
   it('places, repeats safely, lists and cancels', async () => {
     const room = await makeRoom();
@@ -196,9 +260,10 @@ describe('admin permissions', () => {
   });
   it('makes a player account that can sign in', async () => {
     const a = await admin();
-    const { account, password } = (await api.post('/api/v1/admin/users').set(auth(a.token)).expect(201)).body.data;
+    const { account, password, pin } = (await api.post('/api/v1/admin/users').set(auth(a.token)).expect(201)).body.data;
     expect(account).toMatch(/^00\d{6}$/);
     expect(password).toMatch(/^[A-Z]{8}$/);
+    expect(pin).toMatch(/^\d{4}$/);
     await api.post('/api/v1/auth/login').send({ email: account, password }).expect(200);
     await api.post('/api/v1/admin/users').set(auth((await player()).token)).expect(403);
   });

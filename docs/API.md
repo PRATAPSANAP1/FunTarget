@@ -12,6 +12,9 @@ Base path `/api/v1`. Send `Authorization: Bearer <accessToken>`. Success is `{ "
 | POST `/users/me/password` | `currentPassword, newPassword` |
 | GET `/users/me/achievements`, `/activity`, `/notifications` | POST `/users/me/notifications/read` marks all read |
 | GET `/wallet`, `/wallet/transactions` | Filters `type`, `roundId` |
+| GET `/transfers` | Own waiting transfers: `receivables`, `transferables`, and the balance |
+| POST `/transfers` | `to` (account), `pin, amount, idempotencyKey`. The points leave the sender at once. Five wrong PINs lock sending for 15 minutes |
+| POST `/transfers/receive`, `/transfers/reject`, `/transfers/cancel` | `ids`. The receiver takes or refuses; the sender cancels. Refused and cancelled points go back |
 | GET `/rooms`, `/rooms/:id` | Public |
 | POST `/rooms/:id/join`, `/rooms/:id/leave` | Join takes `accessCode` for private rooms |
 | GET `/game/current`, `/game/history` | History filters `outcome=won\|lost`, `roomId` |
@@ -31,7 +34,7 @@ Each route needs a role permission.
 | GET `/admin/dashboard`, `/admin/rooms`, `/admin/games`, `/admin/settings` | `dashboard.read` |
 | GET `/admin/users`, `/admin/users/:id`, `/admin/users/:id/transactions`, `/admin/transactions` | `users.read` |
 | GET `/admin/control` (players and coins on each number), PATCH `/admin/control/:roundId` with `number` 0-9 and/or `picture` 1-4 (3 is the double bonus), or null for random | `rounds.control` |
-| POST `/admin/users` (returns a new `account` and `password` once), PATCH `/admin/users/:id/status` | `users.write` |
+| POST `/admin/users` (returns a new `account`, `password` and `pin` once), POST `/admin/users/:id/pin` (returns a new `pin` once), PATCH `/admin/users/:id/status` | `users.write` |
 | POST `/admin/users/:id/coins` | `wallet.grant` |
 | POST `/admin/rooms`, PATCH `/admin/rooms/:id` | `rooms.write` |
 | PATCH `/admin/settings` | `settings.write` |

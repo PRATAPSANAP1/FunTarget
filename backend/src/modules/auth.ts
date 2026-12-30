@@ -36,7 +36,7 @@ const registerSchema = z.object({ email, username, password: passwordSchema });
 const loginSchema = z.object({ email: z.string().trim().min(1, 'Enter your account.').max(254), password: z.string().min(1, 'Enter your password.').max(128) });
 
 /** `name` must already match the username pattern: underscore is the only wildcard it can contain. */
-const findByUsername = (db: Tx | typeof prisma, name: string) => db.user.findFirst({ where: { username: { equals: name.replace(/_/g, '\\_'), mode: 'insensitive' } } });
+export const findByUsername = (db: Tx | typeof prisma, name: string) => db.user.findFirst({ where: { username: { equals: name.replace(/_/g, '\\_'), mode: 'insensitive' } } });
 
 export async function createPlayer(input: { email: string; username: string; passwordHash: string }) {
   const startingBalance = await getStartingBalance();

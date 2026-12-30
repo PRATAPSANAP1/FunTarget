@@ -38,3 +38,9 @@ export function useLoad<T>(load: () => Promise<T>, deps: unknown[], pollMs?: num
   }, [reload, pollMs]);
   return { data, error, reload };
 }
+
+/** Shown in front of an account number. It is not part of the stored account. */
+export const ACCOUNT_PREFIX = 'GK';
+/** A typed account without the prefix, which may or may not have been typed. */
+export const accountOf = (typed: string) => typed.trim().replace(new RegExp(`^${ACCOUNT_PREFIX}\\s*(?=\\d{8}$)`, 'i'), '');
+export const shownAccount = (account: string) => (/^\d{8}$/.test(account) ? ACCOUNT_PREFIX + account : account);

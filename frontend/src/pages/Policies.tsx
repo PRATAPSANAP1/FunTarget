@@ -15,7 +15,7 @@ function Doc({ title, children }: { title: string; children: ReactNode }) {
 export const Terms = () => (
   <Doc title="Terms of use">
     <h2>Virtual coins</h2>
-    <p>FUN TARGET is played only with virtual coins. Coins have no monetary value. They cannot be bought, sold, transferred, withdrawn, or exchanged for money, goods or prizes.</p>
+    <p>FUN TARGET is played only with virtual coins. Coins have no monetary value. They cannot be bought, sold, withdrawn, or exchanged for money, goods or prizes. Players can send coins to each other inside the game, and only for play. Coins you send leave your score at once, and come back if the other player rejects them or you cancel first.</p>
     <h2>Your account</h2>
     <p>Keep your password private and use one account per person. Accounts used to cheat, disrupt games or harass others can be suspended.</p>
     <h2>Results</h2>

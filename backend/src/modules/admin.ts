@@ -18,6 +18,7 @@ import { requireAuth, requirePermission } from './middleware.js';
 import { transactionTypes } from './players.js';
 import { accountEmail, createPlayer, hashPassword, newAccountId, newAccountPassword } from './auth.js';
 import { revokeAllSessions } from './tokens.js';
+import { setNewPin } from './transfers.js';
 
 const ACCESS_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const newAccessCode = () => Array.from({ length: 6 }, () => ACCESS_CODE_ALPHABET[randomInt(ACCESS_CODE_ALPHABET.length)]).join('');
@@ -90,7 +91,7 @@ export function adminRouter(io: Server) {
   r.get('/users/:id', requirePermission('users.read'), async (req, res) => {
     const user = await prisma.user.findUnique({
       where: { id: uuid.parse(req.params.id) },
-      omit: { passwordHash: true },
+      omit: { passwordHash: true, pinHash: true },
       include: { profile: true, wallet: true, statistics: true, memberships: { where: { leftAt: null }, include: { room: { select: { id: true, name: true } } } } },
     });
     if (!user) throw notFound('Player');
@@ -123,7 +124,16 @@ export function adminRouter(io: Server) {
     res.json({ data: { id, status: body.status } });
   });
 
-  /** Makes an account and returns its password this once: only the hash is stored. */
+  /** Replaces the PIN for sending points and returns it this once. */
+  r.post('/users/:id/pin', requirePermission('users.write'), async (req, res) => {
+    const id = uuid.parse(req.params.id);
+    if (!(await prisma.user.findUnique({ where: { id }, select: { id: true } }))) throw notFound('Player');
+    const pin = await setNewPin(id);
+    await audit({ ...actor(req), action: 'user.pin_changed', targetType: 'user', targetId: id });
+    res.status(201).json({ data: { pin } });
+  });
+
+  /** Makes an account and returns its password and PIN this once: only the hashes are stored. */
   r.post('/users', requirePermission('users.write'), async (req, res) => {
     const password = newAccountPassword();
     const passwordHash = await hashPassword(password);
@@ -132,7 +142,7 @@ export function adminRouter(io: Server) {
       try {
         const user = await createPlayer({ email: accountEmail(account), username: account, passwordHash });
         await audit({ ...actor(req), action: 'user.created', targetType: 'user', targetId: user.id, details: { account } });
-        res.status(201).json({ data: { id: user.id, account, password } });
+        res.status(201).json({ data: { id: user.id, account, password, pin: await setNewPin(user.id) } });
         return;
       } catch (err) {
         const taken = isUniqueViolation(err) || (err instanceof AppError && err.code === 'ACCOUNT_EXISTS');

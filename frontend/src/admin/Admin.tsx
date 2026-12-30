@@ -139,6 +139,11 @@ function PlayerModal({ id, onClose, onChanged }: { id: string; onClose: () => vo
                 <CoinForm id={id} label="Deduct coins" sign={-1} onDone={refresh} />
               </div>
             )}
+            {can('users.write') && (
+              <ActionForm submit="New PIN" buttonClass="btn-dark" className="grid gap-3" onSubmit={async () => `PIN ${(await post<{ pin: string }>(`/admin/users/${id}/pin`)).pin}. Write it down now: it is not shown again, and the old PIN stops working.`}>
+                {null}
+              </ActionForm>
+            )}
             {can('users.write') && id !== useSession.getState().me?.id && (
               <ActionForm
                 submit={u.status === 'ACTIVE' ? 'Suspend account' : 'Reactivate account'}
@@ -172,13 +177,13 @@ function PlayerModal({ id, onClose, onChanged }: { id: string; onClose: () => vo
 
 /** The password is shown once: the server keeps only its hash. */
 function NewPlayer({ onCreated }: { onCreated: () => void }) {
-  const [made, setMade] = useState<{ account: string; password: string } | null>(null);
+  const [made, setMade] = useState<{ account: string; password: string; pin: string } | null>(null);
   return (
     <div className="panel mb-4 grid gap-4 p-4 sm:flex sm:flex-wrap sm:items-center sm:gap-5">
       <ActionForm
         submit="New player account"
         onSubmit={async () => {
-          setMade(await post<{ account: string; password: string }>('/admin/users'));
+          setMade(await post<{ account: string; password: string; pin: string }>('/admin/users'));
           onCreated();
         }}
       >
@@ -186,11 +191,11 @@ function NewPlayer({ onCreated }: { onCreated: () => void }) {
       </ActionForm>
       {made ? (
         <p role="status">
-          Account <b className="font-mono text-xl">{made.account}</b> Password <b className="font-mono text-xl">{made.password}</b>
-          <span className="block text-sm text-mute">Write the password down now. It is not shown again.</span>
+          Account <b className="font-mono text-xl">{made.account}</b> Password <b className="font-mono text-xl">{made.password}</b> PIN <b className="font-mono text-xl">{made.pin}</b>
+          <span className="block text-sm text-mute">Write the password and PIN down now. They are not shown again. The PIN is for sending points.</span>
         </p>
       ) : (
-        <p className="text-mute">Makes an account number and password for a player.</p>
+        <p className="text-mute">Makes an account number, password and PIN for a player.</p>
       )}
     </div>
   );

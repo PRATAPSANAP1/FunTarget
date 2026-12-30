@@ -12,6 +12,9 @@ interface SessionStore {
   setBalance: (balance: number) => void;
 }
 
+/** Where a player goes after signing in: the page they asked for, but always the menu before a table. */
+export const landing = (from?: string, admin = false) => (from && !from.startsWith('/play') ? from : admin ? '/admin' : '/menu');
+
 export const useSession = create<SessionStore>((set, state) => ({
   status: 'loading',
   me: null,

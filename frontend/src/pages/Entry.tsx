@@ -6,9 +6,11 @@ import logoArt from '../assets/logo.webp';
 import tableArt from '../assets/table.webp';
 import wheelArt from '../assets/wheel.webp';
 import { errorMessage, getPublic } from '../lib/api';
-import { useSession } from '../lib/session';
+import { ACCOUNT_PREFIX, accountOf } from '../lib/format';
+import { landing, useSession } from '../lib/session';
 import type { RoomSummary } from '../lib/types';
 import { goLandscape, OpeningTable, Stage } from '../ui/Stage';
+import { menuPictures } from './Menu';
 
 const loginFiles = import.meta.glob<string>('../assets/login/*.webp', { eager: true, import: 'default' });
 /** Login picture parts by file name. */
@@ -18,7 +20,7 @@ const part = (name: string) => loginFiles[`../assets/login/${name}.webp`]!;
 const OUTSIDE = 'https://www.google.com/';
 const SPLASH_MS = 3000;
 
-/** The way in: logo, then login on the same page, then the table. */
+/** The way in: logo, then login on the same page, then the menu. */
 export function Entry() {
   const [splash, setSplash] = useState(true);
   const status = useSession((s) => s.status);
@@ -43,9 +45,6 @@ function leaveWebsite() {
 }
 
 const GREETING = 'Please Now Login';
-/** Shown in front of the account number. It is not part of the stored account, so a typed one is dropped. */
-const PREFIX = 'GK';
-const accountOf = (typed: string) => typed.trim().replace(new RegExp(`^${PREFIX}\\s*(?=\\d{8}$)`, 'i'), '');
 
 /** Position on the 1600x738 login design. */
 const box = (x: number, y: number, w: number, h: number): CSSProperties => ({ left: `${x / 16}%`, top: `${y / 7.38}%`, width: `${w / 16}%`, height: `${h / 7.38}%` });
@@ -58,11 +57,11 @@ export function LoginScreen() {
   const [response, setResponse] = useState({ text: GREETING, error: false });
   const [busy, setBusy] = useState(false);
   useEffect(() => {
-    // Fetched while the player types, so the table opens at once.
-    new Image().src = tableArt;
+    // Fetched while the player types, so the next pages open at once.
+    for (const src of [...menuPictures, tableArt]) new Image().src = src;
     void import('../game/GamePage').catch(() => {});
   }, []);
-  if (status === 'signedIn') return <Navigate to={from ?? (me?.admin ? '/admin' : '/play')} replace />;
+  if (status === 'signedIn') return <Navigate to={landing(from, !!me?.admin)} replace />;
 
   const submit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -97,7 +96,7 @@ export function LoginScreen() {
         <Art name="field" at={box(410, 580, 280, 46)} fill />
         <Art name="field" at={box(410, 654, 280, 46)} fill />
         <input className="account" style={box(418, 585, 264, 36)} name="account" aria-label="Account" title="Account number" placeholder="00000000" autoComplete="off" autoCapitalize="none" spellCheck={false} required maxLength={254} />
-        <span className="prefix" style={box(418, 585, 48, 36)} aria-hidden="true">{PREFIX}</span>
+        <span className="prefix" style={box(418, 585, 48, 36)} aria-hidden="true">{ACCOUNT_PREFIX}</span>
         <input style={box(418, 659, 264, 36)} name="password" type="password" aria-label="Password" autoComplete="current-password" required maxLength={128} />
         <button className="enter" style={box(742, 652, 198, 88)} aria-label="Enter" disabled={busy}>
           <img src={part('enter')} alt="" draggable={false} />
@@ -114,20 +113,25 @@ export function LoginScreen() {
 
 const TABLE_CHIPS = [1, 5, 10, 50, 100, 500, 1000, 5000];
 
-/** Seats a player straight after login: back at their table, or at the open one that uses most of the pictured chips. */
+/** Seats a player who chose the game: back at their table, or at the open one that uses most of the pictured chips. */
 export function PickTable() {
   const current = useSession((s) => s.me?.currentRoomId);
   const [to, setTo] = useState<string | null>(null);
+  const [problem, setProblem] = useState('');
   useEffect(() => {
     getPublic<RoomSummary[]>('/rooms').then(
       (rooms) => {
         const match = (r: RoomSummary) => TABLE_CHIPS.filter((c) => r.chips.includes(c)).length;
         const open = rooms.filter((r) => r.status === 'OPEN' && (r.id === current || (!r.requiresCode && r.seatsTaken < r.capacity)));
         const best = open.find((r) => r.id === current) ?? open.sort((a, b) => match(b) - match(a))[0];
-        setTo(best ? `/play/${best.id}` : '/lobby');
+        if (!best) setProblem('No table is free right now');
+        setTo(best ? `/play/${best.id}` : '/menu');
       },
-      () => setTo('/lobby'),
+      (err) => {
+        setProblem(errorMessage(err));
+        setTo('/menu');
+      },
     );
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  return to ? <Navigate to={to} replace /> : <OpeningTable />;
+  return to ? <Navigate to={to} replace state={problem ? { message: problem } : null} /> : <OpeningTable />;
 }

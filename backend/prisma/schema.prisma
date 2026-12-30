@@ -52,6 +52,16 @@ enum TransactionType {
   REWARD
   ADMIN_GRANT
   ADMIN_DEDUCTION
+  TRANSFER_OUT
+  TRANSFER_IN
+  TRANSFER_REFUND
+}
+
+enum TransferStatus {
+  PENDING
+  RECEIVED
+  REJECTED
+  CANCELLED
 }
 
 enum AuditCategory {
@@ -65,6 +75,8 @@ model User {
   email        String     @unique
   username     String     @unique
   passwordHash String     @map("password_hash")
+  /// Needed to send points. Null until an administrator gives the player one.
+  pinHash      String?    @map("pin_hash")
   status       UserStatus @default(ACTIVE)
   lastSeenAt   DateTime?  @map("last_seen_at") @db.Timestamptz(3)
   createdAt    DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
@@ -81,6 +93,8 @@ model User {
   history        GameHistory[]
   achievements   PlayerAchievement[]
   notifications  Notification[]
+  transfersOut   PointTransfer[]      @relation("from")
+  transfersIn    PointTransfer[]      @relation("to")
 
   @@index([createdAt])
   @@index([lastSeenAt])
@@ -285,6 +299,25 @@ model BetSelection {
 
   @@unique([betId, number])
   @@map("bet_selections")
+}
+
+/// Points sent from one player to another. They leave the sender at once; the receiver gets them, or the sender gets them back.
+model PointTransfer {
+  id             String         @id @default(uuid()) @db.Uuid
+  fromUserId     String         @map("from_user_id") @db.Uuid
+  toUserId       String         @map("to_user_id") @db.Uuid
+  amount         BigInt
+  status         TransferStatus @default(PENDING)
+  idempotencyKey String         @map("idempotency_key")
+  createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  settledAt      DateTime?      @map("settled_at") @db.Timestamptz(3)
+  from           User           @relation("from", fields: [fromUserId], references: [id], onDelete: Restrict)
+  to             User           @relation("to", fields: [toUserId], references: [id], onDelete: Restrict)
+
+  @@unique([fromUserId, idempotencyKey])
+  @@index([fromUserId, status])
+  @@index([toUserId, status])
+  @@map("point_transfers")
 }
 
 /// One settled row per player per round. `collectedAt` guards the single reward credit.

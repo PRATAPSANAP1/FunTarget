@@ -10,6 +10,7 @@ import { Fairness } from './pages/Fairness';
 import { Home } from './pages/Home';
 import { Leaderboard } from './pages/Leaderboard';
 import { Lobby } from './pages/Lobby';
+import { Menu } from './pages/Menu';
 import { Privacy, Support, Terms } from './pages/Policies';
 import { Loading } from './ui/kit';
 import { RequireAuth, Shell, Wrap } from './ui/Shell';
@@ -57,6 +58,7 @@ const router = createBrowserRouter([
       },
       { path: '/', element: <Entry /> },
       { path: '/login', element: <LoginScreen /> },
+      { element: <RequireAuth />, children: [{ path: '/menu', element: <Menu /> }] },
       { element: <RequireAuth />, children: [{ path: '/play', element: <PickTable /> }] },
       { element: <RequireAuth />, children: [{ path: '/play/:roomId', element: wait(<GamePage />, <OpeningTable />) }] },
     ],

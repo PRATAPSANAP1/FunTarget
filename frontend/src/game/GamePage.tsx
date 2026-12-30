@@ -4,9 +4,8 @@ import betOkArt from '../assets/bet-ok.webp';
 import greenArt from '../assets/numbers-green.webp';
 import tableArt from '../assets/table.webp';
 import { coins } from '../lib/format';
-import { useSession } from '../lib/session';
 import type { Round, RoundStatus } from '../lib/types';
-import { goLandscape, leaveFullScreen, Stage, TablePicture } from '../ui/Stage';
+import { goLandscape, Stage, TablePicture } from '../ui/Stage';
 import { PictureWheel } from './PictureWheel';
 import { clickSound, takeSound, tickSound, winSound } from './sound';
 import { pictureAngle, type Spin } from './spin';
@@ -228,11 +227,7 @@ function Table() {
   const canCancel = open && online && total > 0;
   const leave = (e: MouseEvent) => {
     e.stopPropagation(); // the stage would go full screen again
-    void leaveFullScreen();
-    // Signed out as well: the login page sends signed-in players straight back to a table.
-    void exitRoom()
-      .then(() => useSession.getState().logout())
-      .then(() => navigate('/login', { replace: true, state: null }));
+    void exitRoom().then(() => navigate('/menu', { replace: true }));
   };
   const pickChip = (chip: number) => {
     clickSound();
@@ -357,8 +352,8 @@ export default function GamePage() {
           <h2 className="text-3xl">You are not at the table</h2>
           <p>{fatal.message}</p>
           <div className="flex gap-3">
-            <Link className="btn btn-gold" to="/lobby">
-              Back to lobby
+            <Link className="btn btn-gold" to="/menu">
+              Back to games
             </Link>
             <button className="btn btn-dark" onClick={() => setAttempt(attempt + 1)}>
               Try again

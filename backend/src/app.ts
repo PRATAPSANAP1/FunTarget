@@ -13,6 +13,7 @@ import { adminRouter } from './modules/admin.js';
 import { authRouter } from './modules/auth.js';
 import { betsRouter, gameRouter, roomsRouter } from './modules/play.js';
 import { leaderboardRouter, usersRouter, walletRouter } from './modules/players.js';
+import { transfersRouter } from './modules/transfers.js';
 
 export function createApp(io: Server) {
   const app = express();
@@ -43,6 +44,7 @@ export function createApp(io: Server) {
   api.use('/auth', authRouter);
   api.use('/users', usersRouter);
   api.use('/wallet', walletRouter);
+  api.use('/transfers', transfersRouter(io));
   api.use('/rooms', roomsRouter);
   api.use('/game', gameRouter);
   api.use('/bets', betsRouter);

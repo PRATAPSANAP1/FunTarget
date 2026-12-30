@@ -108,6 +108,42 @@ button:not(:disabled), a, select { cursor: pointer; }
 .login button:active:not(:disabled) { transform: scale(.96); }
 .enter:disabled { opacity: .6; }
 
+/* The page after login: one picture with the buttons drawn in it, on the same 1600x738 design. */
+.menu > .fill, .popup, .popup > form { position: absolute; inset: 0; }
+.menu .fill > *, .popup > *, .popup > form > * { position: absolute; }
+.menu .fill > .sr-only { width: 1px; height: 1px; }
+.menu .value, .menu .game { display: flex; align-items: center; white-space: nowrap; color: #fff; font-size: max(calc(24 * var(--v)), 9px); }
+.menu .game { gap: calc(9 * var(--v)); font-size: max(calc(23 * var(--v)), 10px); border-radius: calc(4 * var(--v)); }
+.menu .game img { position: static; width: calc(47 * var(--v)); height: 88%; border: max(calc(2 * var(--v)), 1px) solid #fff; object-fit: fill; }
+.menu .game:is(:hover, :focus-visible) { background: #ffffff26; }
+.menu .hot { border-radius: calc(12 * var(--v)); }
+.menu .hot:is(:hover, :focus-visible) { backdrop-filter: brightness(1.35); }
+.menu .popup .hot { border-radius: calc(20 * var(--v)); }
+.menu .result { display: flex; align-items: center; justify-content: center; color: #ff0f0f; font-size: max(calc(20 * var(--v)), 10px); white-space: nowrap; }
+.menu input:is([type='radio'], [type='checkbox']) { appearance: none; padding: 0; cursor: pointer; background-repeat: no-repeat; background-position: calc(1 * var(--v)) 50%; background-size: calc(18 * var(--v)) calc(18 * var(--v)); }
+.menu input[type='radio'] { background-image: radial-gradient(closest-side, #d9dde2 55%, #8b9096 62%, #f2f2f2 66%, #f2f2f2 88%, #0000 94%); }
+.menu input[type='radio']:checked { background-image: radial-gradient(closest-side, #45b0d8 50%, #14384a 60%, #f2f2f2 66%, #f2f2f2 88%, #0000 94%); }
+.menu input[type='checkbox'] { background-image: linear-gradient(#f4f4f4, #f4f4f4); }
+.menu input[type='checkbox']:checked { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18'%3E%3Crect width='18' height='18' rx='3' fill='%23f4f4f4'/%3E%3Cpath d='M4 9.5l3.5 3.5L14 5.5' fill='none' stroke='%23222' stroke-width='2.5'/%3E%3C/svg%3E"); }
+.transfers { overflow-y: auto; color: #fff; font-size: max(calc(19 * var(--v)), 10px); }
+.transfers label { display: grid; grid-template-columns: calc(26 * var(--v)) 1.4fr 1fr 1.5fr; align-items: center; gap: calc(8 * var(--v)); min-height: calc(30 * var(--v)); padding: 0 calc(8 * var(--v)); cursor: pointer; white-space: nowrap; }
+.transfers label:hover { background: #ffffff14; }
+.transfers b { text-align: right; color: #ffd21f; }
+.transfers time { text-align: right; color: #d9c4b4; font-size: .85em; }
+.transfers input { width: calc(20 * var(--v)); height: calc(20 * var(--v)); }
+.popup.dark { background: #242222b8; }
+.popup.light { background: #a3a3a36e; }
+.popup input { font-size: max(calc(16 * var(--v)), 9px); }
+.popup .prefix { font-size: max(calc(16 * var(--v)), 9px); }
+.popup .account { padding-left: calc(38 * var(--v)); }
+.popup .reply { display: flex; align-items: center; color: #ffc21c; font-size: max(calc(17 * var(--v)), 9px); white-space: nowrap; }
+.popup .plate { background: #250406f5; }
+.popup h2 { display: grid; place-items: center; font: small-caps 400 max(calc(22 * var(--v)), 11px) 'Times New Roman', Tinos, serif; }
+.popup label { display: flex; align-items: center; font: italic 700 max(calc(24 * var(--v)), 11px) 'Lucida Calligraphy', 'Times New Roman', Tinos, serif; font-size: max(calc(21 * var(--v)), 10px); white-space: nowrap; }
+.popup select { padding: 0 calc(6 * var(--v)); border-radius: calc(4 * var(--v)); background: #ececec; color: #222; font-size: max(calc(18 * var(--v)), 10px); color-scheme: light; }
+.popup .ok { border-radius: calc(4 * var(--v)); background: #f5f5f5; color: #222; font-size: max(calc(17 * var(--v)), 10px); }
+.popup .ok:hover { background: #fff; }
+
 /* The table fills the screen, with a limit on how far the picture may stretch. --px and --py are 1px of the
    960x540 picture across and down, --p is the smaller of the two; x, y, w and h are in picture pixels. */
 .table-bg { background: linear-gradient(90deg, #4a3c18, #2c2512 22%, #2c2512 78%, #4a3c18); }

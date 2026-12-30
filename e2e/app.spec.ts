@@ -1,6 +1,12 @@
 import { expect, test, type Page } from '@playwright/test';
 
 const PASSWORD = 'e2e password 123';
+/** From the page after login to a table. */
+async function openGame(page: Page) {
+  await expect(page).toHaveURL(/menu$/);
+  await page.getByRole('button', { name: 'Fun Target' }).click();
+  await expect(page).toHaveURL(/play\/./);
+}
 async function register(page: Page) {
   const name = `e2e_${Math.random().toString(36).slice(2, 10)}`;
   await page.goto('/register');
@@ -8,7 +14,7 @@ async function register(page: Page) {
   await page.getByLabel('Username').fill(name);
   await page.getByLabel('Password').fill(PASSWORD);
   await page.getByRole('button', { name: 'Create account' }).click();
-  await expect(page).toHaveURL(/play\/./); // straight to a table
+  await openGame(page);
   return name;
 }
 const joinRoom = async (page: Page, room: string) => {
@@ -178,10 +184,12 @@ test('the table fills the screen and goes full screen on the first click', async
   await page.getByRole('radio', { name: '1 coin chip', exact: true }).click();
   await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(true);
   await page.getByRole('button', { name: 'Exit' }).click();
+  await expect(page).toHaveURL(/menu$/);
+  await page.getByRole('button', { name: 'Logout' }).click();
   await expect(page).toHaveURL(/login$/);
   await expect(page.getByAltText('Please Now Login')).toBeVisible();
   expect(await page.evaluate(() => history.state?.usr ?? null)).toBeNull(); // the next player is not sent to this table
-  expect(await page.evaluate(() => !!document.fullscreenElement)).toBe(false);
+  await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(false);
 });
 
 test('CLOSE lights up, turns red and leaves the website', async ({ page, context }) => {
@@ -197,7 +205,7 @@ test('CLOSE lights up, turns red and leaves the website', async ({ page, context
   await expect.poll(() => page.isClosed() || !page.url().includes('localhost')).toBe(true);
 });
 
-test('after login the table opens at once, with no loading text or lobby link', async ({ page, browser }) => {
+test('the menu and the table open at once, with no loading text or lobby link', async ({ page, browser }) => {
   const name = await register(page);
   const player = await (await browser.newContext()).newPage();
   await player.routeWebSocket(/socket\.io/, () => {}); // the server never answers, so the opening picture stays
@@ -209,7 +217,7 @@ test('after login the table opens at once, with no loading text or lobby link', 
   await player.getByLabel('Account').fill(`${name}@test.local`);
   await player.getByLabel('Password').fill(PASSWORD);
   await player.getByRole('button', { name: 'Enter' }).click();
-  await expect(player).toHaveURL(/play\/./);
+  await openGame(player);
   await expect(player.locator('.table')).toBeVisible();
   const seen = await player.evaluate(() => (window as unknown as { seen: string[] }).seen.join('\n'));
   expect(seen).not.toMatch(/loading|opening|seat|signing|lobby/i);
@@ -217,6 +225,97 @@ test('after login the table opens at once, with no loading text or lobby link', 
   await player.reload();
   await expect(player.locator('.table')).toBeVisible();
   await expect(player.getByRole('link')).toHaveCount(0);
+});
+
+test('the page after login: points, only Fun Target, point transfer form, settings, logout', async ({ page }) => {
+  const name = await register(page);
+  await page.getByRole('button', { name: 'Exit' }).click();
+  await expect(page.getByLabel('Logged ID')).toHaveText(name);
+  await expect(page.getByLabel('Points', { exact: true })).toHaveText('50000.00');
+  await expect(page.locator('.game')).toHaveText(['Fun Target']);
+
+  await page.getByRole('button', { name: 'Point Transfer' }).click();
+  const form = page.getByRole('dialog', { name: 'Point transfer' });
+  await form.getByLabel('To account number').fill('00230615');
+  await form.getByLabel('PIN').fill('1234');
+  await form.getByLabel('Amount').fill('10');
+  await form.getByRole('button', { name: 'Transfer' }).click();
+  await expect(form.getByRole('status')).toHaveText('You have no PIN yet. Ask the administrator for one.');
+  await form.getByRole('button', { name: 'Close' }).click();
+  await expect(form).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Settings' }).click();
+  const settings = page.getByRole('dialog', { name: 'Settings' });
+  await expect(settings.getByLabel('Language:')).toHaveValue('en');
+  await settings.getByRole('button', { name: 'Ok' }).click();
+  await expect(settings).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Refresh' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'OK' })).toBeVisible();
+  await page.reload();
+  await expect(page.getByLabel('Logged ID')).toHaveText(name);
+  await page.getByRole('button', { name: 'Logout' }).click();
+  await expect(page).toHaveURL(/login$/);
+});
+
+test('points go from one account to another: receive, reject and cancel', async ({ browser, request }) => {
+  test.skip(!process.env.ADMIN_EMAIL, 'ADMIN_EMAIL and ADMIN_PASSWORD are needed');
+  const api = async (path: string, data: object, token = '') => {
+    const res = await request.post(`/api/v1${path}`, { data, headers: { Authorization: `Bearer ${token}`, Origin: 'http://localhost:5173' } });
+    expect(res.ok()).toBe(true);
+    return (await res.json()).data;
+  };
+  const { accessToken } = await api('/auth/login', { email: process.env.ADMIN_EMAIL, password: process.env.ADMIN_PASSWORD });
+  const signIn = async () => {
+    const made = await api('/admin/users', {}, accessToken);
+    const page = await (await browser.newContext({ viewport: { width: 1600, height: 738 } })).newPage();
+    await page.goto('/login');
+    await page.getByLabel('Account').fill(made.account);
+    await page.getByLabel('Password').fill(made.password);
+    await page.getByRole('button', { name: 'Enter' }).click();
+    await expect(page.getByLabel('Logged ID')).toHaveText(`GK${made.account}`);
+    return { ...made, page } as { account: string; pin: string; page: Page };
+  };
+  const [a, b] = await Promise.all([signIn(), signIn()]);
+  const points = (p: Page) => p.getByLabel('Points', { exact: true });
+  const [incoming, outgoing] = [b.page.getByRole('list', { name: 'Receivables' }).getByRole('listitem'), a.page.getByRole('list', { name: 'Transferables' }).getByRole('listitem')];
+  const answer = (p: Page) => p.locator('.result');
+
+  await a.page.getByRole('button', { name: 'Point Transfer' }).click();
+  const form = a.page.getByRole('dialog', { name: 'Point transfer' });
+  const send = async (amount: number, pin = a.pin) => {
+    await form.getByLabel('To account number').fill(b.account);
+    await form.getByLabel('PIN').fill(pin);
+    await form.getByLabel('Amount').fill(String(amount));
+    await form.getByRole('button', { name: 'Transfer' }).click();
+  };
+  await send(100, a.pin === '0000' ? '1111' : '0000');
+  await expect(form.getByRole('status')).toHaveText('The PIN is not right.');
+  for (const amount of [100, 200, 300]) {
+    await send(amount);
+    await expect(form.getByRole('status')).toHaveText(`${amount} points sent to GK${b.account}`);
+  }
+  await form.getByRole('button', { name: 'Close' }).click();
+  await expect(points(a.page)).toHaveText('49400.00');
+  await expect(outgoing).toHaveCount(3);
+  await expect(incoming).toHaveCount(3, { timeout: 10_000 }); // appears by itself
+  await expect(points(b.page)).toHaveText('50000.00');
+
+  await b.page.getByRole('button', { name: 'Receive', exact: true }).click();
+  await expect(answer(b.page)).toHaveText('Select a transfer first');
+  await incoming.filter({ hasText: '100' }).getByRole('checkbox').check();
+  await b.page.getByRole('button', { name: 'Receive', exact: true }).click();
+  await expect(answer(b.page)).toHaveText('Points received');
+  await expect(points(b.page)).toHaveText('50100.00');
+  await incoming.filter({ hasText: '200' }).getByRole('checkbox').check();
+  await b.page.getByRole('button', { name: 'Reject receivables' }).click();
+  await expect(answer(b.page)).toHaveText('Points sent back');
+  await expect(points(a.page)).toHaveText('49600.00', { timeout: 10_000 });
+  await a.page.getByLabel('Select all transferables').check();
+  await a.page.getByRole('button', { name: 'Reject transferables' }).click();
+  await expect(answer(a.page)).toHaveText('Transfer cancelled');
+  await expect(points(a.page)).toHaveText('49900.00');
+  await expect(incoming).toHaveCount(0, { timeout: 10_000 });
 });
 
 test('signing in, guarding pages and signing out', async ({ page }) => {
@@ -235,7 +334,7 @@ test('signing in, guarding pages and signing out', async ({ page }) => {
   await expect(page.getByRole('alert')).toHaveText('Account or password is incorrect.');
   await page.getByLabel('Password').fill(PASSWORD);
   await page.getByRole('button', { name: 'Enter' }).click();
-  await expect(page).toHaveURL(/play\/./);
+  await openGame(page);
 });
 
 test('after a loss: Game Over, Prev Bet blinks until an amount is picked, and repeats the bet', async ({ page, request }) => {

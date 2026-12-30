@@ -22,7 +22,7 @@ type Tab = (typeof tabs)[number][0];
 interface HistoryRow { id: string; roundId: string; roundNumber: number; roomName: string; winningNumber: number; totalBet: number; reward: number; createdAt: string }
 interface TxRow { id: string; type: string; amount: number; balanceAfter: number; reference: string; note: string | null; roundNumber: number | null; roomName: string | null; createdAt: string }
 
-export const TX_NAMES: Record<string, string> = { INITIAL_GRANT: 'Welcome coins', BET: 'Bet placed', BET_REFUND: 'Bet cancelled', REWARD: 'Reward', ADMIN_GRANT: 'Added by staff', ADMIN_DEDUCTION: 'Removed by staff' };
+export const TX_NAMES: Record<string, string> = { INITIAL_GRANT: 'Welcome coins', BET: 'Bet placed', BET_REFUND: 'Bet cancelled', REWARD: 'Reward', ADMIN_GRANT: 'Added by staff', ADMIN_DEDUCTION: 'Removed by staff', TRANSFER_OUT: 'Points sent', TRANSFER_IN: 'Points received', TRANSFER_REFUND: 'Transfer returned' };
 export const signed = (n: number) => <span className={n > 0 ? 'text-bright' : ''}>{n > 0 ? '+' : ''}{coins(n)}</span>;
 
 function Overview() {

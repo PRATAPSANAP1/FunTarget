@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router';
 import { request } from '../lib/api';
-import { useSession } from '../lib/session';
+import { landing, useSession } from '../lib/session';
 import { ActionForm, Field } from '../ui/kit';
 import { Wrap } from '../ui/Shell';
 
@@ -16,7 +16,7 @@ const Box = ({ title, children }: { title: string; children: React.ReactNode }) 
 export function RegisterPage() {
   const { status, start } = useSession();
   const from = (useLocation().state as { from?: string } | null)?.from;
-  if (status === 'signedIn') return <Navigate to={from ?? '/play'} replace />;
+  if (status === 'signedIn') return <Navigate to={landing(from)} replace />;
   return (
     <Box title="Create your account">
       <ActionForm submit="Create account" onSubmit={(d) => start('/auth/register', { email: text(d, 'email'), password: text(d, 'password'), username: text(d, 'username') })}>

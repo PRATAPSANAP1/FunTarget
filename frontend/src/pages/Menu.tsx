@@ -1,0 +1,241 @@
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react';
+import { useLocation, useNavigate } from 'react-router';
+import gameArt from '../assets/menu/fun-target.webp';
+import menuArt from '../assets/menu/background.webp';
+import transferArt from '../assets/menu/transfer.webp';
+import { errorMessage, get, post } from '../lib/api';
+import { ACCOUNT_PREFIX, accountOf, coins, shownAccount, when } from '../lib/format';
+import { useSession } from '../lib/session';
+import { goLandscape, leaveFullScreen, Stage } from '../ui/Stage';
+
+export const menuPictures = [menuArt, transferArt, gameArt];
+
+/** Position on the 1600x738 picture. */
+const box = (x: number, y: number, w: number, h: number): CSSProperties => ({ left: `${x / 16}%`, top: `${y / 7.38}%`, width: `${w / 16}%`, height: `${h / 7.38}%` });
+
+/** A button whose picture is part of the page's own picture. */
+const Hot = ({ label, at, onClick }: { label: string; at: CSSProperties; onClick: () => void }) => <button type="button" className="hot" style={at} aria-label={label} onClick={onClick} />;
+
+function Popup({ label, className, onClose, children }: { label: string; className: string; onClose: () => void; children: ReactNode }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    addEventListener('keydown', onKey);
+    return () => removeEventListener('keydown', onKey);
+  }, [onClose]);
+  return (
+    <div className={`popup ${className}`} role="dialog" aria-modal="true" aria-label={label}>
+      {children}
+    </div>
+  );
+}
+
+interface Transfer {
+  id: string;
+  account: string;
+  amount: number;
+  createdAt: string;
+}
+interface Waiting {
+  balance: number;
+  receivables: Transfer[];
+  transferables: Transfer[];
+}
+const REFRESH_MS = 5000;
+
+function PointTransfer({ onClose, onSent }: { onClose: () => void; onSent: (now: Waiting) => void }) {
+  const [response, setResponse] = useState('');
+  const [busy, setBusy] = useState(false);
+  // Kept until the server has answered, so pressing again after a lost connection cannot send twice.
+  const attempt = useRef<{ what: string; key: string } | null>(null);
+  const submit = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (busy) return;
+    const form = e.currentTarget;
+    const d = new FormData(form);
+    const [to, amount] = [accountOf(String(d.get('to'))), Number(d.get('amount'))];
+    const what = `${to} ${amount}`;
+    if (attempt.current?.what !== what) attempt.current = { what, key: crypto.randomUUID() };
+    setBusy(true);
+    setResponse('Please Wait...');
+    try {
+      onSent(await post<Waiting>('/transfers', { to, amount, pin: String(d.get('pin')), idempotencyKey: attempt.current.key }));
+      attempt.current = null;
+      form.reset();
+      setResponse(`${coins(amount)} points sent to ${shownAccount(to)}`);
+    } catch (err) {
+      setResponse(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Popup label="Point transfer" className="dark" onClose={onClose}>
+      <form onSubmit={(e) => void submit(e)} autoComplete="off">
+        <img src={transferArt} alt="" draggable={false} style={box(518, 212, 564, 313)} />
+        <span className="prefix" style={box(741, 252, 36, 29)} aria-hidden="true">
+          {ACCOUNT_PREFIX}
+        </span>
+        <input className="account" style={box(741, 252, 151, 29)} name="to" aria-label="To account number" autoCapitalize="none" spellCheck={false} maxLength={20} required autoFocus />
+        <input style={box(741, 303, 151, 29)} name="pin" aria-label="PIN" type="password" inputMode="numeric" autoComplete="off" pattern="\d{4}" title="4 digits" maxLength={4} required />
+        <input style={box(741, 354, 151, 29)} name="amount" aria-label="Amount" inputMode="numeric" pattern="[1-9]\d*" title="A whole number" maxLength={9} required />
+        <button className="hot" style={box(613, 411, 110, 40)} aria-label="Transfer" disabled={busy} />
+        <Hot label="Close" at={box(874, 414, 111, 41)} onClick={onClose} />
+        <p role="status" className="reply" style={box(676, 477, 396, 24)}>
+          {response}
+        </p>
+      </form>
+    </Popup>
+  );
+}
+
+function Settings({ onClose }: { onClose: () => void }) {
+  return (
+    <Popup label="Settings" className="light" onClose={onClose}>
+      <div className="plate" style={box(613, 231, 374, 277)} />
+      <h2 style={box(613, 244, 374, 32)}>Settings</h2>
+      <label htmlFor="language" style={box(585, 348, 180, 30)}>
+        Language:
+      </label>
+      <select id="language" style={box(776, 350, 182, 28)} defaultValue="en" autoFocus>
+        <option value="en">English</option>
+      </select>
+      <button type="button" className="ok" style={box(729, 427, 142, 28)} onClick={onClose}>
+        Ok
+      </button>
+    </Popup>
+  );
+}
+
+/** One of the two lists, with a tick box on every row. */
+function TransferList({ label, at, rows, picked, onPick }: { label: string; at: CSSProperties; rows: Transfer[]; picked: Set<string>; onPick: (next: Set<string>) => void }) {
+  return (
+    <ul className="transfers" style={at} aria-label={label}>
+      {rows.map((t) => (
+        <li key={t.id}>
+          <label>
+            <input
+              type="checkbox"
+              checked={picked.has(t.id)}
+              onChange={() => {
+                const next = new Set(picked);
+                if (!next.delete(t.id)) next.add(t.id);
+                onPick(next);
+              }}
+            />
+            <span>{shownAccount(t.account)}</span>
+            <b>{coins(t.amount)}</b>
+            <time>{when(t.createdAt)}</time>
+          </label>
+        </li>
+      ))}
+    </ul>
+  );
+}
+const NONE: Transfer[] = [];
+const all = (rows: Transfer[]) => new Set(rows.map((t) => t.id));
+
+/** The page after login: the player's points, and the way to the game. */
+export function Menu() {
+  const { me, reload, logout, setBalance } = useSession();
+  const navigate = useNavigate();
+  const message = (useLocation().state as { message?: string } | null)?.message;
+  const [popup, setPopup] = useState<'transfer' | 'settings' | null>(null);
+  const [multiplayer, setMultiplayer] = useState(false);
+  const [response, setResponse] = useState(message ?? 'OK');
+  const close = useCallback(() => setPopup(null), []);
+
+  const [waiting, setWaiting] = useState<Waiting | null>(null);
+  const [take, setTake] = useState(new Set<string>());
+  const [back, setBack] = useState(new Set<string>());
+  const [receivables, transferables] = [waiting?.receivables ?? NONE, waiting?.transferables ?? NONE];
+
+  const show = useCallback(
+    (now: Waiting) => {
+      setWaiting(now);
+      setBalance(now.balance);
+    },
+    [setBalance],
+  );
+  // Transfers arrive while the page is open.
+  useEffect(() => {
+    const load = () => document.visibilityState === 'visible' && get<Waiting>('/transfers').then(show, () => {});
+    void load();
+    const t = setInterval(load, REFRESH_MS);
+    return () => clearInterval(t);
+  }, [show]);
+  const end = async (path: 'receive' | 'reject' | 'cancel', rows: Transfer[], picked: Set<string>, done: string) => {
+    const ids = rows.filter((t) => picked.has(t.id)).map((t) => t.id);
+    if (!rows.length) return setResponse(path === 'receive' ? 'No points to receive' : 'No points to reject');
+    if (!ids.length) return setResponse('Select a transfer first');
+    setResponse('Please Wait...');
+    try {
+      const now = await post<Waiting & { settled: number }>(`/transfers/${path}`, { ids });
+      show(now);
+      setResponse(now.settled ? done : 'The other player was faster');
+    } catch (err) {
+      setResponse(errorMessage(err));
+    }
+  };
+  const refresh = async () => {
+    setResponse('Please Wait...');
+    try {
+      await reload();
+      show(await get<Waiting>('/transfers'));
+      setResponse('OK');
+    } catch (err) {
+      setResponse(errorMessage(err));
+    }
+  };
+  const leave = () => {
+    void leaveFullScreen();
+    void logout().then(() => navigate('/login', { replace: true, state: null }));
+  };
+  return (
+    <Stage>
+      <div className="login menu">
+        <div className="fill" inert={popup !== null}>
+          <h1 className="sr-only">Logged in</h1>
+          <img src={menuArt} alt="" draggable={false} style={box(0, 0, 1600, 738)} />
+          <output className="value" style={box(319, 19, 190, 30)} aria-label="Logged ID">
+            {shownAccount(me?.username ?? '')}
+          </output>
+          <output className="value" style={box(734, 19, 260, 30)} aria-label="Points">
+            {(multiplayer ? 0 : (me?.balance ?? 0)).toFixed(2)}
+          </output>
+          <input type="radio" name="wallet" style={box(88, 56, 124, 22)} aria-label="GK Points" checked={!multiplayer} onChange={() => setMultiplayer(false)} />
+          <input type="radio" name="wallet" style={box(324, 56, 203, 22)} aria-label="Multiplayer Points" checked={multiplayer} onChange={() => setMultiplayer(true)} />
+
+          <Hot label="Settings" at={box(228, 356, 76, 56)} onClick={() => setPopup('settings')} />
+          <Hot label="Point Transfer" at={box(720, 132, 226, 146)} onClick={() => setPopup('transfer')} />
+          <button
+            type="button"
+            className="game"
+            style={box(1328, 70, 216, 42)}
+            onClick={() => {
+              void goLandscape();
+              navigate('/play');
+            }}
+          >
+            <img src={gameArt} alt="" draggable={false} />
+            Fun Target
+          </button>
+
+          <Hot label="Receive" at={box(390, 437, 118, 28)} onClick={() => void end('receive', receivables, take, 'Points received')} />
+          <Hot label="Reject receivables" at={box(619, 437, 104, 28)} onClick={() => void end('reject', receivables, take, 'Points sent back')} />
+          <Hot label="Reject transferables" at={box(1258, 437, 102, 28)} onClick={() => void end('cancel', transferables, back, 'Transfer cancelled')} />
+          <input type="checkbox" style={box(452, 631, 142, 21)} aria-label="Select all receivables" checked={receivables.length > 0 && receivables.every((t) => take.has(t.id))} onChange={(e) => setTake(e.target.checked ? all(receivables) : new Set())} />
+          <TransferList label="Receivables" at={box(104, 482, 690, 144)} rows={receivables} picked={take} onPick={setTake} />
+          <TransferList label="Transferables" at={box(834, 482, 656, 144)} rows={transferables} picked={back} onPick={setBack} />
+          <input type="checkbox" style={box(981, 631, 142, 21)} aria-label="Select all transferables" checked={transferables.length > 0 && transferables.every((t) => back.has(t.id))} onChange={(e) => setBack(e.target.checked ? all(transferables) : new Set())} />
+          <p role="status" className="result" style={box(300, 666, 1000, 26)}>
+            {response}
+          </p>
+          <Hot label="Refresh" at={box(125, 707, 108, 27)} onClick={() => void refresh()} />
+          <Hot label="Logout" at={box(1355, 705, 106, 27)} onClick={leave} />
+        </div>
+        {popup === 'transfer' && <PointTransfer onClose={close} onSent={show} />}
+        {popup === 'settings' && <Settings onClose={close} />}
+      </div>
+    </Stage>
+  );
+}
