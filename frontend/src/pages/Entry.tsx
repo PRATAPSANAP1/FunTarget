@@ -45,7 +45,7 @@ function leaveWebsite() {
 
 const GREETING = 'Please Now Login';
 /** Shown in front of the account number. It is not part of the stored account, so a typed one is dropped. */
-const PREFIX = 'GN';
+const PREFIX = 'GK';
 const accountOf = (typed: string) => typed.trim().replace(new RegExp(`^${PREFIX}\\s*(?=\\d{8}$)`, 'i'), '');
 
 /** Position on the 1600x738 login design. */
