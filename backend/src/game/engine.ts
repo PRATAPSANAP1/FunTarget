@@ -8,7 +8,7 @@ import { redis } from '../lib/redis.js';
 import { commit, createSeed, decryptSeed, derivePicture, deriveResult, encryptSeed } from './fairness.js';
 import { onlineInRoom, SEAT_TTL_MS, seatedInRoom } from './presence.js';
 import { bonusChance, finalAngleFor, payoutFor, type GameConfig } from './rules.js';
-import { creditOutstandingRewards, settleRound } from './settlement.js';
+import { settleRound } from './settlement.js';
 import { resolveRoomConfig } from './settings.js';
 import { publicRound, type RoundWithResult } from './state.js';
 
@@ -262,19 +262,15 @@ class RoomRunner {
     const done = await transact(async (tx) => {
       const next = await this.advance(round, { status: 'COMPLETED', completedAt: at(0) }, tx);
       if (!next) return null;
-      const credits = await creditOutstandingRewards(tx, round.id);
       const revealedSeed = decryptSeed(round.encryptedSeed, round.id);
       const result = await tx.gameResult.update({ where: { roundId: round.id }, data: { revealedSeed, revealedAt: new Date() } });
-      return { round: { ...next, result }, credits };
+      return { ...next, result };
     });
     this.round = null;
     this.previousRoundEnd = round.completesAt;
     if (!done) return 0;
 
-    for (const c of done.credits) {
-      this.io.to(userChannel(c.userId)).emit('wallet:update', { balance: Number(c.balance), reason: 'REWARD', amount: Number(c.amount), roundId: round.id });
-    }
-    this.emit('game:round-completed', done.round);
+    this.emit('game:round-completed', done);
     return 0;
   }
 

@@ -18,7 +18,7 @@ export interface UnlockedAchievement {
 /**
  * Scores every CONFIRMED bet of a round and writes bets, history, statistics and achievements.
  * Runs in the transaction that declares the result, so a round is declared exactly when it is
- * settled. Rewards are not credited here: see collectReward and creditOutstandingRewards.
+ * settled. Rewards are not credited here: they wait until the player presses Take, see collectRewards.
  */
 export async function settleRound(tx: Tx, roundId: string, winningNumber: number, multipliers: number[]) {
   const bets = await tx.bet.findMany({
@@ -90,24 +90,4 @@ export async function settleRound(tx: Tx, roundId: string, winningNumber: number
     outcomes: entries.map(([userId, p]) => ({ userId, totalBet: Number(p.totalBet), reward: Number(p.reward) })),
     achievements,
   };
-}
-
-/** Credits every reward of the round that its player has not already taken. */
-export async function creditOutstandingRewards(tx: Tx, roundId: string) {
-  // One statement: the claim, the credit and the ledger row succeed or fail together.
-  return tx.$queryRaw<{ userId: string; balance: bigint; amount: bigint }[]>`
-    WITH claimed AS (
-      UPDATE game_history SET collected_at = now()
-      WHERE round_id = ${roundId}::uuid AND reward > 0 AND collected_at IS NULL
-      RETURNING user_id, reward
-    ), credited AS (
-      UPDATE wallets w SET balance = w.balance + c.reward, updated_at = now()
-      FROM claimed c WHERE w.user_id = c.user_id
-      RETURNING w.id, w.user_id, w.balance, c.reward
-    ), ledger AS (
-      INSERT INTO wallet_transactions (id, wallet_id, type, amount, balance_after, reference, round_id)
-      SELECT gen_random_uuid(), id, 'REWARD', reward, balance, 'reward:' || ${roundId} || ':' || user_id, ${roundId}::uuid
-      FROM credited
-    )
-    SELECT user_id AS "userId", balance, reward AS amount FROM credited`;
 }

@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { cancelBets, collectReward, confirmBet, placeBet } from '../src/game/bets.js';
+import { cancelBets, collectRewards, confirmBet, placeBet } from '../src/game/bets.js';
 import { INITIAL_GAME_CONFIG } from '../src/game/rules.js';
 import { GAME_DEFAULTS_KEY, getGameDefaults } from '../src/game/settings.js';
-import { creditOutstandingRewards, settleRound } from '../src/game/settlement.js';
+import { settleRound } from '../src/game/settlement.js';
 import { prisma, transact } from '../src/lib/db.js';
 import { balanceOf, ledgerMismatches, makeRoom, openRound, player, resetData, seat } from './helpers.js';
 
@@ -161,13 +161,11 @@ describe('settlement', () => {
     await cancelBets(userId, { roundId, number: 7 });
     expect((await settle(7)).outcomes).toMatchObject([{ totalBet: 10, reward: 0 }]);
   });
-  it('credits a reward once when Take and automatic credit race', async () => {
+  it('credits a reward only on Take, and once when Takes race', async () => {
     await bet([[7, 100]]);
     await settle(7);
-    await Promise.all([
-      ...Array.from({ length: 5 }, () => collectReward(userId, roundId)),
-      transact((tx) => creditOutstandingRewards(tx, roundId)),
-    ]);
+    expect(await balanceOf(userId)).toBe(9_900);
+    await Promise.all(Array.from({ length: 6 }, () => collectRewards(userId)));
     expect(await balanceOf(userId)).toBe(10_800);
     expect(await prisma.walletTransaction.count({ where: { type: 'REWARD' } })).toBe(1);
     expect(await ledgerMismatches()).toEqual([]);

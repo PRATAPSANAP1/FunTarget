@@ -36,7 +36,7 @@ export async function joinRoom(userId: string, roomId: string, accessCode?: stri
   await touch(userId, roomId);
 }
 
-/** Confirmed selections stay in play after leaving; rewards are credited automatically. */
+/** Confirmed selections stay in play after leaving; rewards wait for the player to come back and press Take. */
 export async function leaveRoom(userId: string, roomId: string) {
   await prisma.roomMember.updateMany({ where: { roomId, userId, leftAt: null }, data: { leftAt: new Date() } });
   await leaveRoomPresence(userId, roomId);

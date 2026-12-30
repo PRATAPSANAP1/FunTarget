@@ -18,7 +18,7 @@ interface GameStore {
   recent: RecentResult[];
   wheelOrder: number[];
   balance: number;
-  /** Declared but not yet credited to the wallet. */
+  /** Won but not taken yet: the newest such round, and the coins of all of them. Paid only by the Take button. */
   pendingReward: RoomState['pendingReward'];
   lastOutcome: { roundId: string; winningNumber: number; totalBet: number; reward: number } | null;
   /** The player bet in the round before this one and won nothing. */
@@ -171,7 +171,6 @@ export function enterRoom(roomId: string, accessCode?: string) {
     previous: sum(confirmedByNumber(read().bets)) ? confirmedByNumber(read().bets) : read().previous,
     bets: [],
     draft: {},
-    pendingReward: null,
     lostLast: read().lastOutcome?.reward === 0,
     lastOutcome: null,
     chip: round.chips.includes(read().chip) ? read().chip : round.chips[0]!,
@@ -184,18 +183,22 @@ export function enterRoom(roomId: string, accessCode?: string) {
   onRound('game:result', (round) => ({
     recent: [{ roundId: round.id, roundNumber: round.roundNumber, winningNumber: round.result!.winningNumber, picture: round.result!.picture }, ...read().recent.filter((r) => r.roundId !== round.id)].slice(0, 10),
   }));
-  onRound('game:round-completed', () => ({ pendingReward: null }));
+  onRound('game:round-completed');
 
   s.on('wallet:update', (w: { balance: number; reason: string; amount?: number }) => {
     setBalance(w.balance);
-    if (w.reason === 'REWARD') set({ pendingReward: null });
+    if (w.reason === 'REWARD') {
+      const pending = read().pendingReward;
+      const left = (pending?.amount ?? 0) - (w.amount ?? 0); // a win declared at this very moment stays
+      set({ pendingReward: pending && left > 0 ? { ...pending, amount: left } : null });
+    }
     if (w.reason === 'ADMIN' && w.amount) notify('info', w.amount > 0 ? `${w.amount.toLocaleString('en')} coins were added to your wallet.` : 'An administrator adjusted your wallet.');
   });
   s.on('player:notification', (n: { type: string; title?: string; roundId: string; winningNumber: number; totalBet: number; reward: number }) => {
     if (n.type === 'ACHIEVEMENT') return notify('win', `Achievement unlocked: ${n.title}`);
     set({
       lastOutcome: { roundId: n.roundId, winningNumber: n.winningNumber, totalBet: n.totalBet, reward: n.reward },
-      pendingReward: n.reward > 0 ? { roundId: n.roundId, amount: n.reward } : null,
+      pendingReward: n.reward > 0 ? { roundId: n.roundId, amount: n.reward + (read().pendingReward?.amount ?? 0) } : read().pendingReward,
     });
   });
 
@@ -316,10 +319,10 @@ export const cancelBet = (number?: number) =>
 
 export const collect = () =>
   act(async () => {
-    const { pendingReward } = read();
-    if (!pendingReward) return;
-    const r = await emit<{ collected: number; balance: number }>('reward:collect', { roundId: pendingReward.roundId });
-    set({ pendingReward: null });
+    if (!read().pendingReward) return;
+    // The wallet update that comes with it clears the reward.
+    const r = await emit<{ collected: number; balance: number }>('reward:collect');
+    if (!r.collected) set({ pendingReward: null });
     setBalance(r.balance);
   });
 

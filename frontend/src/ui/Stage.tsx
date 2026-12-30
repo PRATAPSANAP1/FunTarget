@@ -1,10 +1,27 @@
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
+import tableArt from '../assets/table.webp';
 
 /** Full-screen page that is always horizontal, even on a phone held upright. */
 export const Stage = ({ children, className = '', ...rest }: { children: ReactNode; className?: string; onClick?: () => void }) => (
   <div className={`stage ${className}`} {...rest}>
     {children}
   </div>
+);
+
+/** The table's picture while the real one connects, so the game opens straight away. Only a lost connection is put into words. */
+export const TablePicture = ({ message }: { message?: string }) => (
+  <div className="table art" style={{ backgroundImage: `url(${tableArt})` }}>
+    {message && (
+      <p className="at text serif overflow-hidden" style={{ '--x': 163, '--y': 516, '--w': 634, '--h': 20, '--s': 19 } as CSSProperties} role="status">
+        {message}
+      </p>
+    )}
+  </div>
+);
+export const OpeningTable = () => (
+  <Stage className="table-bg">
+    <TablePicture />
+  </Stage>
 );
 
 let asked = false;

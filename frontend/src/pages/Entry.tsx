@@ -8,8 +8,7 @@ import wheelArt from '../assets/wheel.webp';
 import { errorMessage, getPublic } from '../lib/api';
 import { useSession } from '../lib/session';
 import type { RoomSummary } from '../lib/types';
-import { Loading } from '../ui/kit';
-import { goLandscape, Stage } from '../ui/Stage';
+import { goLandscape, OpeningTable, Stage } from '../ui/Stage';
 
 const loginFiles = import.meta.glob<string>('../assets/login/*.webp', { eager: true, import: 'default' });
 /** Login picture parts by file name. */
@@ -58,6 +57,11 @@ export function LoginScreen() {
   const from = (useLocation().state as { from?: string } | null)?.from;
   const [response, setResponse] = useState({ text: GREETING, error: false });
   const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    // Fetched while the player types, so the table opens at once.
+    new Image().src = tableArt;
+    void import('../game/GamePage').catch(() => {});
+  }, []);
   if (status === 'signedIn') return <Navigate to={from ?? (me?.admin ? '/admin' : '/play')} replace />;
 
   const submit = async (e: FormEvent<HTMLFormElement>) => {
@@ -125,5 +129,5 @@ export function PickTable() {
       () => setTo('/lobby'),
     );
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  return to ? <Navigate to={to} replace /> : <Stage><Loading label="Opening the table" /></Stage>;
+  return to ? <Navigate to={to} replace /> : <OpeningTable />;
 }

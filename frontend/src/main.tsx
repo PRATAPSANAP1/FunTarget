@@ -13,11 +13,12 @@ import { Lobby } from './pages/Lobby';
 import { Privacy, Support, Terms } from './pages/Policies';
 import { Loading } from './ui/kit';
 import { RequireAuth, Shell, Wrap } from './ui/Shell';
+import { OpeningTable } from './ui/Stage';
 
 const GamePage = lazy(() => import('./game/GamePage'));
 const Dashboard = lazy(() => import('./pages/Dashboard'));
 const Admin = lazy(() => import('./admin/Admin'));
-const wait = (el: React.ReactNode) => <Suspense fallback={<Loading />}>{el}</Suspense>;
+const wait = (el: React.ReactNode, meanwhile = <Loading />) => <Suspense fallback={meanwhile}>{el}</Suspense>;
 
 function NotFound() {
   const error = useRouteError();
@@ -57,7 +58,7 @@ const router = createBrowserRouter([
       { path: '/', element: <Entry /> },
       { path: '/login', element: <LoginScreen /> },
       { element: <RequireAuth />, children: [{ path: '/play', element: <PickTable /> }] },
-      { element: <RequireAuth />, children: [{ path: '/play/:roomId', element: wait(<GamePage />) }] },
+      { element: <RequireAuth />, children: [{ path: '/play/:roomId', element: wait(<GamePage />, <OpeningTable />) }] },
     ],
   },
 ]);

@@ -5,6 +5,7 @@ import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react
 import { coins } from '../lib/format';
 import { useSession } from '../lib/session';
 import { Avatar, Loading, Logo } from './kit';
+import { OpeningTable } from './Stage';
 
 export function Shell() {
   const { status, me, logout } = useSession();
@@ -124,7 +125,7 @@ export function Shell() {
 export function RequireAuth({ admin }: { admin?: boolean }) {
   const { status, me } = useSession();
   const location = useLocation();
-  if (status === 'loading') return <Loading label="Signing you in" />;
+  if (status === 'loading') return location.pathname.startsWith('/play') ? <OpeningTable /> : <Loading label="Signing you in" />;
   if (status === 'signedOut') return <Navigate to="/login" replace state={{ from: location.pathname }} />;
   if (admin && !me?.admin) return <Navigate to="/lobby" replace />;
   return <Outlet />;

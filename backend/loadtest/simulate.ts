@@ -53,7 +53,7 @@ for (const port of PORTS) {
   }
 }
 
-const latency: Record<string, number[]> = { join: [], place: [], confirm: [], cancel: [], delivery: [] };
+const latency: Record<string, number[]> = { join: [], place: [], confirm: [], cancel: [], take: [], delivery: [] };
 const errors = new Map<string, number>();
 const results = new Map<string, Set<number>>(); // round -> winning numbers seen by clients
 let resultEvents = 0;
@@ -96,6 +96,8 @@ async function simulate(i: number) {
   const beat = setInterval(() => s.emit('player:heartbeat'), 10_000);
   await timed('join', () => call(s, 'room:join', { roomId: rooms[i % ROOMS]!.id }));
   await finished;
+  s.off('game:round-start'); // no bets while leaving
+  await timed('take', () => call(s, 'reward:collect'));
   clearInterval(beat);
   s.disconnect();
 }
@@ -116,7 +118,7 @@ const checks = {
   'all clients saw the same result per round': [...results.values()].every((s) => s.size === 1),
   'every balance equals its ledger': (await ledgerMismatches()).length === 0,
   'no confirmed bet left unsettled in finished rounds': (await prisma.bet.count({ where: { status: 'CONFIRMED', round: { status: 'COMPLETED' } } })) === 0,
-  'no reward left uncredited in finished rounds': (await prisma.gameHistory.count({ where: { reward: { gt: 0 }, collectedAt: null, round: { status: 'COMPLETED' } } })) === 0,
+  'every reward was paid on Take': (await prisma.gameHistory.count({ where: { reward: { gt: 0 }, collectedAt: null, round: { status: 'COMPLETED' } } })) === 0,
 };
 if (errors.size) console.log('errors:', Object.fromEntries(errors));
 for (const [name, ok] of Object.entries(checks)) console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}`);

@@ -20,7 +20,7 @@ export const Terms = () => (
     <p>Keep your password private and use one account per person. Accounts used to cheat, disrupt games or harass others can be suspended.</p>
     <h2>Results</h2>
     <p>
-      Each round has one result, shared by everyone in the room. An administrator can see how many players chose each number and can choose the winning number and the centre picture before the wheel spins. When the ball stops on the Double Bonus picture, rewards are doubled. Results an administrator chose are marked as chosen by admin. All other results are random and can be checked on the <Link className="link" to="/fairness">fairness page</Link>. If a round is interrupted, it finishes when the service returns and rewards are credited then.
+      Each round has one result, shared by everyone in the room. An administrator can see how many players chose each number and can choose the winning number and the centre picture before the wheel spins. When the ball stops on the Double Bonus picture, rewards are doubled. Results an administrator chose are marked as chosen by admin. All other results are random and can be checked on the <Link className="link" to="/fairness">fairness page</Link>. If a round is interrupted, it finishes when the service returns and its rewards can be taken then. Coins you win are added to your score when you press Take. Until then they wait for you, even if you leave.
     </p>
   </Doc>
 );

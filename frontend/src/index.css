@@ -145,8 +145,15 @@ button:not(:disabled), a, select { cursor: pointer; }
 /* The lights around the time field, flashing in the last seconds before the numbers run out. */
 .hurry { border-radius: calc(9 * var(--p)); animation: hurry 1s steps(1) infinite; pointer-events: none; }
 @keyframes hurry { 0% { box-shadow: 0 0 calc(3 * var(--p)) calc(2 * var(--p)) #ffe600; } 50% { box-shadow: none; } }
-/* The winning number: its whole circle lights up, with nothing outside it. */
-.won { border-radius: 50%; background: #ffe60080; animation: blink .7s steps(1) infinite; pointer-events: none; }
+/* Inside a number's knob, within its gold rim: turns red, green, red, green while there is a bet on it, and on the winning
+   number. When the winning number stops blinking it stays red until the next round. */
+.knob { --red: radial-gradient(circle at 42% 35%, #ff6a5a, #f00000 45%, #a80000); --green: radial-gradient(circle at 42% 35%, #6fe06a, #0a9a1c 45%, #00520c); border-radius: 50%; color: #fff; text-shadow: calc(1 * var(--p)) calc(1 * var(--p)) calc(1 * var(--p)) #000a; background: var(--red); animation: knob 1s steps(1) infinite; pointer-events: none; }
+.knob.brief { animation-iteration-count: 5; }
+.knob.steady { animation: none; }
+@keyframes knob { 0% { background: var(--red); } 50%, 100% { background: var(--green); } }
+/* Light over the stars in the table picture, each twinkling at its own moment. */
+.star { background: radial-gradient(closest-side, #fff 14%, #fff3a0c0 24%, #ffe95c40 40%, #0000 60%), radial-gradient(50% 4.5% at center, #fff 45%, #0000), radial-gradient(4.5% 50% at center, #fff 45%, #0000); opacity: 0; animation: twinkle 1.65s ease-in-out infinite; pointer-events: none; }
+@keyframes twinkle { 0%, 60%, 100% { opacity: 0; transform: scale(.3); } 30% { opacity: 1; transform: scale(1.15) rotate(20deg); } }
 
 @media (prefers-reduced-motion: reduce) {
   *, ::before, ::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }

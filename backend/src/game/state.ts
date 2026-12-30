@@ -58,9 +58,11 @@ export async function playerState(roomId: string, userId: string) {
     latestRound(roomId),
     recentResults(roomId),
     prisma.wallet.findUniqueOrThrow({ where: { userId } }),
-    prisma.gameHistory.findFirst({
-      where: { userId, reward: { gt: 0 }, collectedAt: null, round: { roomId } },
+    // Every reward not taken yet, newest first, whichever room it was won in.
+    prisma.gameHistory.findMany({
+      where: { userId, reward: { gt: 0 }, collectedAt: null },
       orderBy: { createdAt: 'desc' },
+      select: { roundId: true, reward: true },
     }),
   ]);
   if (!room) throw notFound('Room');
@@ -71,7 +73,7 @@ export async function playerState(roomId: string, userId: string) {
     recentResults: recent,
     wheelOrder: WHEEL_ORDER,
     balance: Number(wallet.balance),
-    pendingReward: pending ? { roundId: pending.roundId, amount: Number(pending.reward) } : null,
+    pendingReward: pending[0] ? { roundId: pending[0].roundId, amount: pending.reduce((sum, p) => sum + Number(p.reward), 0) } : null,
     myBets: round ? await roundBets(prisma, userId, round) : [],
   };
 }

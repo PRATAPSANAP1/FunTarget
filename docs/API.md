@@ -16,7 +16,7 @@ Base path `/api/v1`. Send `Authorization: Bearer <accessToken>`. Success is `{ "
 | POST `/rooms/:id/join`, `/rooms/:id/leave` | Join takes `accessCode` for private rooms |
 | GET `/game/current`, `/game/history` | History filters `outcome=won\|lost`, `roomId` |
 | GET `/game/results`, `/game/rounds/:id` | Public. The seed appears once the round completes |
-| POST `/game/rounds/:id/collect` | Take |
+| POST `/game/collect` | Take: pays every reward not taken yet |
 | POST `/bets` | `roundId, selections[{number, amount}], idempotencyKey`. Places and confirms |
 | DELETE `/bets/:id` | Add `?number=7` to cancel one number |
 | GET `/bets/my-bets` | Filters `roundId`, `status` |
@@ -50,7 +50,7 @@ Connect with `auth: { token }`. Every client event answers through its acknowled
 | `bet:place` | Same as POST `/bets`. Returns a quote, charges nothing |
 | `bet:confirm` | `betId`. Charges the coins |
 | `bet:cancel` | `roundId, betId?, number?`. With neither option, cancels everything |
-| `reward:collect` | `roundId` |
+| `reward:collect` | nothing; pays every reward not taken yet |
 | `player:heartbeat` | Every 10 seconds. A seat is freed after 60 seconds without one |
 | `auth:refresh` | `token`. The socket closes when its token expires |
 

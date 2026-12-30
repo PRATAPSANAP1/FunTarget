@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { cancelBets, collectReward, confirmBet, placeBet } from '../game/bets.js';
+import { cancelBets, collectRewards, confirmBet, placeBet } from '../game/bets.js';
 import { currentRoomId, getRoom, joinRoom, leaveRoom, listRooms } from '../game/rooms.js';
 import { playerState, publicRound } from '../game/state.js';
 import { prisma } from '../lib/db.js';
@@ -88,8 +88,8 @@ gameRouter.get('/rounds/:roundId', async (req, res) => {
   if (!round) throw notFound('Round');
   res.json({ data: { ...publicRound(round), roomName: round.room.name } });
 });
-gameRouter.post('/rounds/:roundId/collect', requireAuth, async (req, res) => {
-  res.json({ data: await collectReward(req.userId, uuid.parse(req.params.roundId)) });
+gameRouter.post('/collect', requireAuth, async (req, res) => {
+  res.json({ data: await collectRewards(req.userId) });
 });
 
 export const betsRouter = Router();

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Socket } from 'socket.io-client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { collectRewards } from '../src/game/bets.js';
 import { commit, decryptSeed, deriveResult } from '../src/game/fairness.js';
 import { prisma } from '../src/lib/db.js';
 import { startServer } from '../src/server.js';
@@ -55,6 +56,7 @@ describe('round over sockets', () => {
     await prisma.gameRound.update({ where: { id: round.id }, data: { adminNumber: chosen } });
     expect((await result).round.result).toMatchObject({ winningNumber: chosen, chosenByAdmin: true });
     expect((await next).round.result.chosenByAdmin).toBe(false);
+    await call(s, 'reward:collect');
     expect(await balanceOf(a.id)).toBe(9_900 + 100 * round.multipliers[chosen]);
     expect(await ledgerMismatches()).toEqual([]);
   });
@@ -73,6 +75,8 @@ describe('round over sockets', () => {
     expect((await result).round.result).toMatchObject({ picture: 3, pictureByAdmin: true });
     expect((await win).reward).toBe(18);
     await completed;
+    expect(await balanceOf(a.id)).toBe(9_999); // nothing is paid before Take
+    await call(s, 'reward:collect');
     expect(await balanceOf(a.id)).toBe(10_017);
     expect(await ledgerMismatches()).toEqual([]);
     await expect(prisma.gameResult.update({ where: { roundId: round.id }, data: { picture: 1 } })).rejects.toThrow(/cannot be changed/);
@@ -121,9 +125,37 @@ describe('round over sockets', () => {
     expect(commit(revealedSeed, id)).toBe(commitment);
     expect(deriveResult(revealedSeed, id)).toBe(result.winningNumber);
 
-    expect(await balanceOf(a.id)).toBe(9_990);
+    expect(await call(sa, 'reward:collect')).toEqual({ collected: 90, balance: 9_990 });
     expect(privateToB).toEqual([]);
     expect(JSON.stringify(result)).not.toContain('balance');
+  });
+
+  it('keeps untaken rewards through later rounds and a reconnect, and Take pays them all once', async () => {
+    const room = await makeRoom();
+    const { port } = await boot();
+    const p = await player();
+    const s = open(port, p.token);
+    let start = once(s, 'game:round-start');
+    await call(s, 'room:join', { roomId: room.id });
+    let last = '';
+    for (let i = 0; i < 2; i++) {
+      const { round } = await start;
+      last = round.id;
+      const done = once(s, 'game:round-completed');
+      if (i === 0) start = once(s, 'game:round-start', (e: any) => e.round.id !== round.id);
+      await call(s, 'bet:place', { roundId: round.id, selections: Array.from({ length: 10 }, (_, number) => ({ number, amount: 10 })), idempotencyKey: randomUUID() }).then((q) => call(s, 'bet:confirm', { betId: q.id }));
+      await done;
+    }
+    expect(await balanceOf(p.id)).toBe(9_800);
+    s.disconnect();
+    const again = open(port, p.token);
+    expect(await call(again, 'room:join', { roomId: room.id })).toMatchObject({ balance: 9_800, pendingReward: { roundId: last, amount: 180 } });
+    const update = once(again, 'wallet:update');
+    expect(await call(again, 'reward:collect')).toEqual({ collected: 180, balance: 9_980 });
+    expect(await update).toMatchObject({ reason: 'REWARD', amount: 180 });
+    expect(await call(again, 'reward:collect')).toEqual({ collected: 0, balance: 9_980 });
+    expect((await call(again, 'game:request-state')).pendingReward).toBeNull();
+    expect(await ledgerMismatches()).toEqual([]);
   });
 
   it('restores bets, balance and round after a reconnect', async () => {
@@ -167,7 +199,7 @@ describe('recovery and coordination', () => {
 
     await boot();
     await expect.poll(async () => (await prisma.gameRound.findUniqueOrThrow({ where: { id: round.id } })).status, { timeout: 10_000 }).toBe('COMPLETED');
-    expect(await balanceOf(p.id)).toBe(9_900);
+    expect(await collectRewards(p.id)).toEqual({ collected: 900, balance: 9_900 });
     expect(await ledgerMismatches()).toEqual([]);
   });
 

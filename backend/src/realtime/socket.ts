@@ -3,7 +3,7 @@ import { createAdapter } from '@socket.io/redis-adapter';
 import { Server, type Socket } from 'socket.io';
 import { z } from 'zod';
 import { config } from '../config.js';
-import { cancelBets, collectReward, confirmBet, placeBet } from '../game/bets.js';
+import { cancelBets, collectRewards, confirmBet, placeBet } from '../game/bets.js';
 import { playerList, roomChannel, userChannel } from '../game/engine.js';
 import { goOffline, touch } from '../game/presence.js';
 import { assertMember, joinRoom, leaveRoom } from '../game/rooms.js';
@@ -138,9 +138,9 @@ export function createSocketServer(http: HttpServer) {
       return result;
     });
 
-    on('reward:collect', z.object({ roundId: uuid }), [60, 60], async ({ roundId }) => {
-      const result = await collectReward(userId, roundId);
-      if (result.collected > 0) walletUpdate(result.balance, 'REWARD', roundId);
+    on('reward:collect', z.object({}), [60, 60], async () => {
+      const result = await collectRewards(userId);
+      if (result.collected > 0) io.to(userChannel(userId)).emit('wallet:update', { balance: result.balance, reason: 'REWARD', amount: result.collected });
       return result;
     });
 

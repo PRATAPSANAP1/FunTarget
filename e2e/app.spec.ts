@@ -35,6 +35,7 @@ test('a full round: two players, one result, bet, cancel, take', async ({ browse
   await a.getByRole('button', { name: 'Cancel Specific Bet' }).click();
   await a.getByRole('button', { name: /^Number 4,/ }).click();
   await expect.poll(() => score(a)).toBe(49_100);
+  await expect(a.getByTestId(/^knob-/)).toHaveCount(9); // every number with a bet blinks
   await a.getByRole('button', { name: 'Cancel Bet', exact: true }).click();
   await expect.poll(() => score(a)).toBe(50_000);
   for (let n = 0; n < 10; n++) await a.getByRole('button', { name: new RegExp(`^Number ${n},`) }).click();
@@ -44,6 +45,8 @@ test('a full round: two players, one result, bet, cancel, take', async ({ browse
   await expect(a.getByRole('button', { name: 'Bet Ok' })).not.toHaveClass(/flash/); // it stops by itself
   await expect(status(a)).toHaveText('Your Bet Has Been Accepted.');
 
+  await expect(status(b)).toHaveText('Please Bet to Start Game. Minimum Bet=1', { timeout: 10_000 }); // under 40 seconds
+  await expect(b.getByRole('timer')).toHaveText(/0 : 3\d/);
   await expect(a.getByRole('button', { name: /^Number 1,/ })).toBeDisabled({ timeout: 40_000 });
   await expect(a.getByRole('timer')).toHaveText('0 : 20');
   await expect(status(a)).toHaveText('Your Bet Has Been Accepted.');
@@ -55,9 +58,21 @@ test('a full round: two players, one result, bet, cancel, take', async ({ browse
   const number = (await a.getByLabel(/^Last ten/).getByRole('listitem').last().textContent())!;
   await expect(status(b)).toHaveText(`Number ${number}`);
   const take = a.getByRole('button', { name: 'Take' });
+  await expect(b.getByTestId(/^knob-/)).toHaveText(number); // only the winning knob blinks
+  const blinks = (page: Page) => page.getByTestId(`knob-${number}`).evaluate((el) => getComputedStyle(el).animationName === 'none' ? 'no' : getComputedStyle(el).animationIterationCount);
+  expect(await blinks(b)).toBe('5'); // red and green, five seconds
+  expect(await blinks(a)).toBe('infinite'); // the winner's, until Take
   await expect(take).toHaveClass(/blink/); // blinking
+  // Not taken: nothing is paid, and both keep blinking in the next round.
+  await expect(status(a)).toHaveText(/^Please Bet to Start Game/, { timeout: 15_000 });
+  expect(await score(a)).toBe(49_000);
+  await expect(take).toHaveClass(/blink/);
+  expect(await blinks(a)).toBe('infinite');
+  await a.reload();
+  await expect(take).toHaveClass(/blink/, { timeout: 15_000 });
   await take.click();
   await expect(take).not.toHaveClass(/blink/);
+  await expect(a.getByTestId(/^knob-/)).toHaveCount(0);
   await expect.poll(() => score(a)).toBe(49_000 + reward);
   await expect.poll(() => score(b)).toBe(50_000);
 
@@ -180,6 +195,28 @@ test('CLOSE lights up, turns red and leaves the website', async ({ page, context
   await expect(close.locator('.emblem')).toHaveCSS('filter', /drop-shadow/);
   await close.click();
   await expect.poll(() => page.isClosed() || !page.url().includes('localhost')).toBe(true);
+});
+
+test('after login the table opens at once, with no loading text or lobby link', async ({ page, browser }) => {
+  const name = await register(page);
+  const player = await (await browser.newContext()).newPage();
+  await player.routeWebSocket(/socket\.io/, () => {}); // the server never answers, so the opening picture stays
+  await player.goto('/login');
+  await player.evaluate(() => {
+    const seen = ((window as unknown as { seen: string[] }).seen = []) as string[];
+    new MutationObserver(() => seen.push(document.body.innerText)).observe(document.body, { childList: true, subtree: true, characterData: true });
+  });
+  await player.getByLabel('Account').fill(`${name}@test.local`);
+  await player.getByLabel('Password').fill(PASSWORD);
+  await player.getByRole('button', { name: 'Enter' }).click();
+  await expect(player).toHaveURL(/play\/./);
+  await expect(player.locator('.table')).toBeVisible();
+  const seen = await player.evaluate(() => (window as unknown as { seen: string[] }).seen.join('\n'));
+  expect(seen).not.toMatch(/loading|opening|seat|signing|lobby/i);
+  await expect(player.getByRole('link')).toHaveCount(0);
+  await player.reload();
+  await expect(player.locator('.table')).toBeVisible();
+  await expect(player.getByRole('link')).toHaveCount(0);
 });
 
 test('signing in, guarding pages and signing out', async ({ page }) => {

@@ -208,21 +208,20 @@ export async function roundBets(tx: Tx, userId: string, round: Pick<GameRound, '
   return bets.map((b) => betView(b, configOf(round).multipliers));
 }
 
-/** The Take button: credits a declared reward now instead of when the round completes. */
-export async function collectReward(userId: string, roundId: string) {
+/** The Take button: credits every reward the player has not taken yet, from any round. Nothing else credits a reward. */
+export async function collectRewards(userId: string) {
   return transact(async (tx) => {
-    const round = await tx.gameRound.findUnique({ where: { id: roundId }, select: { status: true } });
-    if (!round) throw notFound('Round');
-    // Claiming the history row is the guard: only one caller can flip collected_at.
-    const claimed = await tx.$queryRaw<{ reward: bigint }[]>`
+    // Claiming the history rows is the guard: only one caller can flip collected_at.
+    const claimed = await tx.$queryRaw<{ roundId: string; reward: bigint }[]>`
       UPDATE game_history SET collected_at = now()
-      WHERE round_id = ${roundId}::uuid AND user_id = ${userId}::uuid AND reward > 0 AND collected_at IS NULL
-      RETURNING reward`;
-    const reward = claimed[0]?.reward ?? 0n;
-    if (reward > 0n) {
+      WHERE user_id = ${userId}::uuid AND reward > 0 AND collected_at IS NULL
+      RETURNING round_id AS "roundId", reward`;
+    let collected = 0n;
+    for (const { roundId, reward } of claimed) {
       await changeBalance(tx, { userId, amount: reward, type: 'REWARD', reference: `reward:${roundId}:${userId}`, roundId });
+      collected += reward;
     }
     const wallet = await tx.wallet.findUniqueOrThrow({ where: { userId } });
-    return { collected: Number(reward), balance: Number(wallet.balance) };
+    return { collected: Number(collected), balance: Number(wallet.balance) };
   });
 }

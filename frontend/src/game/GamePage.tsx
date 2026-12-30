@@ -6,8 +6,7 @@ import tableArt from '../assets/table.webp';
 import { coins } from '../lib/format';
 import { useSession } from '../lib/session';
 import type { Round, RoundStatus } from '../lib/types';
-import { Loading } from '../ui/kit';
-import { goLandscape, leaveFullScreen, Stage } from '../ui/Stage';
+import { goLandscape, leaveFullScreen, Stage, TablePicture } from '../ui/Stage';
 import { PictureWheel } from './PictureWheel';
 import { clickSound, takeSound, tickSound, winSound } from './sound';
 import { pictureAngle, type Spin } from './spin';
@@ -38,9 +37,14 @@ const CHIPS = [
   [5000, 930],
 ] as const;
 const NUMBERS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 0];
+/** The middles of the sparkling stars drawn in the table picture. */
+const STARS = [[393, 250], [306, 300], [421, 286], [502, 303], [557, 270], [551, 322], [341, 338], [397, 338], [600, 343], [683, 344], [253, 352], [82, 350], [161, 357], [235, 378], [426, 366], [533, 368], [402, 417], [532, 420], [607, 413], [690, 367], [785, 345], [864, 359]] as const;
 const padX = (i: number) => 63.3 + 92.55 * i;
 
+/** The minimum bet in the message bar, and the lower one shown once the clock is under LATE seconds. */
 const MIN_BET = 5;
+const LATE_MIN_BET = 1;
+const LATE = 40;
 /** The time field flashes while the clock shows these seconds. */
 const HURRY = { from: 14, to: 10 };
 
@@ -92,6 +96,21 @@ function Countdown() {
   );
 }
 
+/** True once the clock shows less than the given seconds. */
+function useClockUnder(seconds: number) {
+  const end = nextSpin(useGame((s) => s.round));
+  const [under, setUnder] = useState(false);
+  useEffect(() => {
+    if (end === null) return setUnder(false);
+    const wait = end - serverNow() - (seconds - 1) * 1000; // the clock rounds up
+    setUnder(wait <= 0);
+    if (wait <= 0) return;
+    const t = setTimeout(() => setUnder(true), wait);
+    return () => clearTimeout(t);
+  }, [end, seconds]);
+  return under;
+}
+
 /** Notices replace the message bar's text for a moment. */
 function useNotice() {
   const toast = useGame((s) => s.toast);
@@ -109,6 +128,7 @@ function Table() {
   const navigate = useNavigate();
   const [picking, setPicking] = useState(false);
   const notice = useNotice();
+  const late = useClockUnder(LATE);
   const [chosen, setChosen] = useState(false); // a chip was picked since the wheel last stopped
   const [flash, setFlash] = useState(false); // Bet Ok was just pressed
   const [repeating, setRepeating] = useState(false); // Prev Bet was pressed before betting opened
@@ -129,6 +149,9 @@ function Table() {
   useEffect(() => {
     if (won) winSound();
   }, [won]);
+  // The winning number blinks for five seconds; for a player who won, until the coins are taken, in later rounds too.
+  const untaken = g.recent.find((r) => r.roundId === g.pendingReward?.roundId)?.winningNumber;
+  const winnerBlink = g.pendingReward?.roundId === round?.id ? '' : won ? 'steady' : 'brief';
   const lost = winner !== null && outcome?.reward === 0;
   const stopped = winner !== null;
   useEffect(() => {
@@ -179,7 +202,7 @@ function Table() {
   const GAME_OVER = 'Game Over. Press PrevBetOK Button or Make Bet';
   const CHOOSE = 'You can either make Bet or Press BETOK Button';
   const prompt = (r: Round) => {
-    if (r.status === 'BETTING_OPEN') return ready ? CHOOSE : gameOver ? GAME_OVER : `${STATUS.BETTING_OPEN} Minimum Bet=${Math.max(MIN_BET, r.chips[0] ?? 0)}`;
+    if (r.status === 'BETTING_OPEN') return ready ? CHOOSE : gameOver ? GAME_OVER : `${STATUS.BETTING_OPEN} Minimum Bet=${Math.max(late ? LATE_MIN_BET : MIN_BET, r.chips[0] ?? 0)}`;
     if ((r.status === 'BETTING_LOCKED' || r.status === 'SPINNING') && total > 0) return 'Your Bet Has Been Accepted.';
     return STATUS[r.status];
   };
@@ -221,6 +244,12 @@ function Table() {
   return (
     <div className="table art" style={{ backgroundImage: `url(${tableArt})` }}>
       <PictureWheel key={g.room!.id} spin={spin} resting={(g.recent[0]?.winningNumber ?? 0) * 36} restingBall={pictureAngle(g.recent[0]?.picture ?? 4)} now={serverNow} />
+
+      <div aria-hidden>
+        {STARS.map(([x, y], i) => (
+          <span key={i} className="star at" style={{ ...at(x - 30, y - 30, 60, 60), animationDelay: `${-((i * 7) % 11) * 0.15}s` }} />
+        ))}
+      </div>
 
       <output className="at text fat" style={at(28, 64, 165, 23, 21)} aria-label={`Score ${coins(score)}`}>
         {score.toFixed(2)}
@@ -285,7 +314,11 @@ function Table() {
                   <span className="at" style={{ ...at(padX(i) - 24, 465.5, 48, 38), backgroundImage: `url(${greenArt})`, backgroundSize: '1000% 100%', backgroundPosition: `${(i / 9) * 100}% 0` }} />
                 </>
               )}
-              {winner === n && <span className="won at" style={at(padX(i) - 23, 467, 46, 35)} />}
+              {(winner === null ? amount > 0 || untaken === n : winner === n) && (
+                <span className={`knob at text serif ${winner === n ? winnerBlink : ''}`} style={at(padX(i) - 17, 471.7, 34, 25.5, 19)} data-testid={`knob-${n}`} aria-hidden>
+                  {n}
+                </span>
+              )}
               <button
                 className="hit at"
                 style={at(padX(i) - 44, 440, 88, 68)}
@@ -335,12 +368,7 @@ export default function GamePage() {
       ) : room ? (
         <Table />
       ) : (
-        <div className="grid gap-3 text-center">
-          <Loading label={connection === 'offline' ? 'Cannot reach the server. Retrying' : 'Taking your seat'} />
-          <Link className="btn btn-dark" to="/lobby">
-            Back to lobby
-          </Link>
-        </div>
+        <TablePicture message={connection === 'offline' ? 'Cannot reach the server. Retrying' : undefined} />
       )}
     </Stage>
   );
