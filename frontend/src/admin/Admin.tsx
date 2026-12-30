@@ -12,7 +12,7 @@ import { Wrap } from '../ui/Shell';
 import { leaveFullScreen } from '../ui/Stage';
 import { Control } from './Control';
 
-interface GameConfig { bettingMs: number; lockMs: number; spinMs: number; resultMs: number; minPlayers: number; chips: number[]; multipliers: number[]; maxBetPerRound: number }
+interface GameConfig { bettingMs: number; lockMs: number; spinMs: number; resultMs: number; minPlayers: number; chips: number[]; multipliers: number[]; maxBetPerRound: number; maxBetPerNumber: number }
 interface AdminUser { id: string; email: string; username: string; status: 'ACTIVE' | 'SUSPENDED'; createdAt: string; lastSeenAt: string | null; balance: number; adminRole: string | null }
 interface AdminRoom { id: string; name: string; description: string; category: RoomCategory; status: RoomStatus; capacity: number; accessCode: string | null; config: Partial<GameConfig>; seatsTaken: number; activePlayers: number; round: Round | null }
 interface Tx { id: string; type: string; amount: number; balanceAfter: number; reference: string; note: string | null; createdAt: string; user?: { username: string } }
@@ -27,12 +27,13 @@ const TIMES = [['bettingMs', 'Betting time (seconds)'], ['lockMs', 'Pause before
 function ConfigFields({ value, optional }: { value: Partial<GameConfig>; optional?: boolean }) {
   return (
     <>
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-2 items-end gap-3">
         {TIMES.map(([k, label]) => (
           <Field key={k} label={label} name={k} type="number" step="0.1" min="0.2" required={!optional} defaultValue={value[k] === undefined ? '' : seconds(value[k])} />
         ))}
         <Field label="Players needed to start" name="minPlayers" type="number" min="1" required={!optional} defaultValue={value.minPlayers ?? ''} />
         <Field label="Coin limit per round" name="maxBetPerRound" type="number" min="1" required={!optional} defaultValue={value.maxBetPerRound ?? ''} />
+        <Field label="Coin limit per number" name="maxBetPerNumber" type="number" min="1" required={!optional} defaultValue={value.maxBetPerNumber ?? ''} />
       </div>
       <Field label="Chip values" name="chips" required={!optional} defaultValue={value.chips?.join(', ') ?? ''} hint="Up to 12, separated by commas." />
       <Field label="Reward multipliers for 0 to 9" name="multipliers" required={!optional} defaultValue={value.multipliers?.join(', ') ?? ''} hint="Ten values, or one value for every number. The reward includes the original bet." />
@@ -46,7 +47,7 @@ function readConfig(d: FormData): Partial<GameConfig> {
   const out: Partial<GameConfig> = {};
   const text = (k: string) => String(d.get(k) ?? '').trim();
   for (const [k] of TIMES) if (text(k)) out[k] = Math.round(Number(text(k)) * 1000);
-  for (const k of ['minPlayers', 'maxBetPerRound'] as const) if (text(k)) out[k] = Number(text(k));
+  for (const k of ['minPlayers', 'maxBetPerRound', 'maxBetPerNumber'] as const) if (text(k)) out[k] = Number(text(k));
   if (text('chips')) out.chips = list(text('chips'));
   if (text('multipliers')) {
     const m = list(text('multipliers'));
@@ -144,7 +145,7 @@ function PlayerModal({ id, onClose, onChanged }: { id: string; onClose: () => vo
               <Loaded state={tx}>
                 {({ data, meta }) => (
                   <>
-                    <Table rows={data} keyOf={(r) => r.id} empty="No transactions." columns={[{ head: 'What', cell: (r) => TX_NAMES[r.type] }, { head: 'Coins', right: true, cell: (r) => signed(r.amount) }, { head: 'Balance', right: true, cell: (r) => coins(r.balanceAfter) }, { head: 'When', cell: (r) => when(r.createdAt) }]} />
+                    <Table stack rows={data} keyOf={(r) => r.id} empty="No transactions." columns={[{ head: 'What', cell: (r) => TX_NAMES[r.type] }, { head: 'Coins', right: true, cell: (r) => signed(r.amount) }, { head: 'Balance', right: true, cell: (r) => coins(r.balanceAfter) }, { head: 'When', cell: (r) => when(r.createdAt) }]} />
                     <Pager meta={meta} onPage={setPage} />
                   </>
                 )}
@@ -161,7 +162,7 @@ function PlayerModal({ id, onClose, onChanged }: { id: string; onClose: () => vo
 function NewPlayer({ onCreated }: { onCreated: () => void }) {
   const [made, setMade] = useState<{ account: string; password: string } | null>(null);
   return (
-    <div className="panel mb-4 flex flex-wrap items-center gap-5 p-4">
+    <div className="panel mb-4 grid gap-4 p-4 sm:flex sm:flex-wrap sm:items-center sm:gap-5">
       <ActionForm
         submit="New player account"
         onSubmit={async () => {
@@ -205,13 +206,13 @@ function Players() {
         <Loaded state={state}>
           {({ data, meta }) => (
             <>
-              <Table
+              <Table stack
                 rows={data}
                 keyOf={(u) => u.id}
                 empty="No players match."
                 columns={[
                   { head: 'Player', cell: (u) => <button className="link" onClick={() => setOpen(u.id)}>{u.username}</button> },
-                  { head: 'Email', cell: (u) => u.email },
+                  { head: 'Email', wide: true, cell: (u) => u.email },
                   { head: 'Coins', right: true, cell: (u) => coins(u.balance) },
                   { head: 'Status', cell: (u) => (u.status === 'ACTIVE' ? 'Active' : <span className="text-ember">Suspended</span>) },
                   { head: 'Role', cell: (u) => u.adminRole ?? 'Player' },
@@ -248,14 +249,14 @@ function Rooms() {
   return (
     <>
       {can('rooms.write') && (
-        <button className="btn btn-gold mb-4" onClick={() => setEdit('new')}>
+        <button className="btn btn-gold mb-4 w-full sm:w-auto" onClick={() => setEdit('new')}>
           Create room
         </button>
       )}
       <div className="panel p-3">
         <Loaded state={state}>
           {(rooms) => (
-            <Table
+            <Table stack
               rows={rooms}
               keyOf={(r) => r.id}
               empty="No rooms yet."
@@ -267,7 +268,7 @@ function Rooms() {
                 { head: 'Seats', right: true, cell: (r) => `${coins(r.seatsTaken)} / ${coins(r.capacity)}` },
                 { head: 'Round', right: true, cell: (r) => r.round?.roundNumber ?? '-' },
                 { head: 'Stage', cell: (r) => (r.round ? r.round.status.replaceAll('_', ' ').toLowerCase() : '-') },
-                { head: 'Access code', cell: (r) => <span className="font-mono">{r.accessCode ?? ''}</span> },
+                { head: 'Access code', cell: (r) => r.accessCode && <span className="font-mono">{r.accessCode}</span> },
               ]}
             />
           )}
@@ -286,7 +287,7 @@ function Rooms() {
           >
             <Field label="Name" name="name" required minLength={3} maxLength={40} defaultValue={room?.name} />
             <Field label="Description" name="description" maxLength={200} defaultValue={room?.description} />
-            <div className="grid grid-cols-3 gap-3">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
               <Select label="Type" name="category" value={room?.category ?? 'STANDARD'} options={[['BEGINNER', 'Beginner'], ['STANDARD', 'Standard'], ['ADVANCED', 'Advanced'], ['PRIVATE', 'Private']]} />
               <Select label="Status" name="status" value={room?.status ?? 'OPEN'} options={Object.entries(ROOM_STATUS)} />
               <Field label="Capacity" name="capacity" type="number" min="1" max="5000" required defaultValue={room?.capacity ?? 100} />
@@ -309,7 +310,7 @@ function Rounds() {
       <Loaded state={state}>
         {({ data, meta }) => (
           <>
-            <Table
+            <Table stack
               rows={data}
               keyOf={(r) => r.id}
               empty="No rounds have been played yet."
@@ -338,7 +339,7 @@ function WalletAudit() {
   const state = useLoad(() => request<Page<Tx>>('GET', '/admin/transactions', { query: q }), [q]);
   return (
     <>
-      <label className="mb-4 grid max-w-[240px] gap-1 text-sm font-semibold">
+      <label className="mb-4 grid gap-1 sm:max-w-[240px] text-sm font-semibold">
         Show
         <select className="input" value={q.type} onChange={(e) => setQ({ page: 1, type: e.target.value })}>
           <option value="">All transactions</option>
@@ -351,7 +352,7 @@ function WalletAudit() {
         <Loaded state={state}>
           {({ data, meta }) => (
             <>
-              <Table rows={data} keyOf={(r) => r.id} empty="No transactions." columns={[{ head: 'Player', cell: (r) => r.user?.username }, { head: 'What', cell: (r) => TX_NAMES[r.type] }, { head: 'Coins', right: true, cell: (r) => signed(r.amount) }, { head: 'Balance after', right: true, cell: (r) => coins(r.balanceAfter) }, { head: 'Note', cell: (r) => r.note }, { head: 'When', cell: (r) => when(r.createdAt) }]} />
+              <Table stack rows={data} keyOf={(r) => r.id} empty="No transactions." columns={[{ head: 'Player', cell: (r) => r.user?.username }, { head: 'What', cell: (r) => TX_NAMES[r.type] }, { head: 'Coins', right: true, cell: (r) => signed(r.amount) }, { head: 'Balance after', right: true, cell: (r) => coins(r.balanceAfter) }, { head: 'Note', cell: (r) => r.note }, { head: 'When', cell: (r) => when(r.createdAt) }]} />
               <Pager meta={meta} onPage={(page) => setQ({ ...q, page })} />
             </>
           )}
@@ -386,7 +387,7 @@ function Reports() {
         <Loaded state={activity}>
           {({ data, meta }) => (
             <>
-              <Table rows={data} keyOf={(r) => r.userId} empty="Nobody has played yet." columns={[{ head: 'Player', cell: (r) => r.username }, { head: 'Rounds', right: true, cell: (r) => coins(r.roundsPlayed) }, { head: 'Wins', right: true, cell: (r) => coins(r.wins) }, { head: 'Coins bet', right: true, cell: (r) => coins(r.totalBet) }, { head: 'Rewards', right: true, cell: (r) => coins(r.totalReward) }, { head: 'Last seen', cell: (r) => when(r.lastSeenAt) }]} />
+              <Table stack rows={data} keyOf={(r) => r.userId} empty="Nobody has played yet." columns={[{ head: 'Player', cell: (r) => r.username }, { head: 'Rounds', right: true, cell: (r) => coins(r.roundsPlayed) }, { head: 'Wins', right: true, cell: (r) => coins(r.wins) }, { head: 'Coins bet', right: true, cell: (r) => coins(r.totalBet) }, { head: 'Rewards', right: true, cell: (r) => coins(r.totalReward) }, { head: 'Last seen', cell: (r) => when(r.lastSeenAt) }]} />
               <Pager meta={meta} onPage={setPage} />
             </>
           )}
@@ -408,7 +409,7 @@ function Logs() {
         <Loaded state={state}>
           {({ data, meta }) => (
             <>
-              <Table rows={data} keyOf={(r) => r.id} empty="Nothing logged." columns={[{ head: 'When', cell: (r) => when(r.createdAt) }, { head: 'Action', cell: (r) => r.action }, { head: 'By', cell: (r) => r.actor ?? 'System' }, { head: 'Target', cell: (r) => (r.targetType ? `${r.targetType} ${r.targetId?.slice(0, 13)}` : '') }, { head: 'Details', cell: (r) => <code className="block max-w-[420px] truncate text-sm text-mute" title={JSON.stringify(r.details, null, 1)}>{JSON.stringify(r.details)}</code> }]} />
+              <Table stack rows={data} keyOf={(r) => r.id} empty="Nothing logged." columns={[{ head: 'When', cell: (r) => when(r.createdAt) }, { head: 'Action', cell: (r) => r.action }, { head: 'By', cell: (r) => r.actor ?? 'System' }, { head: 'Target', cell: (r) => (r.targetType ? `${r.targetType} ${r.targetId?.slice(0, 13)}` : '') }, { head: 'Details', wide: true, cell: (r) => <code className="block text-sm lg:max-w-[420px] lg:truncate text-mute" title={JSON.stringify(r.details, null, 1)}>{JSON.stringify(r.details)}</code> }]} />
               <Pager meta={meta} onPage={(page) => setQ({ ...q, page })} />
             </>
           )}
@@ -423,7 +424,7 @@ function SettingsTab() {
   return (
     <Loaded state={state}>
       {(s) => (
-        <section className="panel max-w-[640px] p-5">
+        <section className="panel max-w-[640px] p-4 sm:p-5">
           <h2 className="mb-1 text-3xl">Game defaults</h2>
           <p className="mb-4 text-mute">Used by every room that does not set its own value. Changes apply from each room's next round.</p>
           {can('settings.write') ? (
@@ -459,8 +460,15 @@ export default function Admin() {
   const View = views[current];
   return (
     <Wrap>
-      <h1 className="mb-5 text-5xl">Admin</h1>
-      <Tabs tabs={allowed} value={current} onChange={(t) => navigate(`/admin/${t}`)} label="Admin sections" />
+      <h1 className="mb-3 text-4xl sm:mb-5 sm:text-5xl">Admin</h1>
+      <select className="input font-semibold lg:hidden" aria-label="Admin sections" value={current} onChange={(e) => navigate(`/admin/${e.target.value}`)}>
+        {allowed.map(([k, name]) => (
+          <option key={k} value={k}>{name}</option>
+        ))}
+      </select>
+      <div className="hidden lg:block">
+        <Tabs tabs={allowed} value={current} onChange={(t) => navigate(`/admin/${t}`)} label="Admin sections" />
+      </div>
       <div className="mt-5">
         <View />
       </div>

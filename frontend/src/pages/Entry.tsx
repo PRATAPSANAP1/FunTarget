@@ -1,6 +1,7 @@
 import { useEffect, useState, type CSSProperties, type FormEvent } from 'react';
 import { Navigate, useLocation } from 'react-router';
 import coinsArt from '../assets/coins.webp';
+import hubArt from '../assets/hub.webp';
 import logoArt from '../assets/logo.webp';
 import tableArt from '../assets/table.webp';
 import wheelArt from '../assets/wheel.webp';
@@ -24,7 +25,7 @@ export function Entry() {
   const status = useSession((s) => s.status);
   useEffect(() => {
     // Fetched behind the logo so the next screens appear at once.
-    for (const src of [...Object.values(loginFiles), tableArt, wheelArt, coinsArt]) new Image().src = src;
+    for (const src of [...Object.values(loginFiles), tableArt, wheelArt, hubArt, coinsArt]) new Image().src = src;
     const t = setTimeout(() => setSplash(false), SPLASH_MS);
     return () => clearTimeout(t);
   }, []);

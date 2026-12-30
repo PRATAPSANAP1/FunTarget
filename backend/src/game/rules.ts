@@ -32,6 +32,8 @@ export const gameConfigSchema = z.object({
   /** Reward multiplier for each number 0-9. The reward includes the original selection amount. */
   multipliers: z.array(multiplier).length(10),
   maxBetPerRound: z.number().int().min(1).max(1_000_000_000),
+  /** Most coins one player may have on one number in a round. */
+  maxBetPerNumber: z.number().int().min(1).max(1_000_000_000),
 });
 
 export type GameConfig = z.infer<typeof gameConfigSchema>;
@@ -48,7 +50,11 @@ export const INITIAL_GAME_CONFIG: GameConfig = {
   chips: [1, 5, 10, 50, 100, 500, 1000, 5000],
   multipliers: Array(10).fill(9),
   maxBetPerRound: 100_000,
+  maxBetPerNumber: 5_000,
 };
+
+/** Rounds and settings saved before the per-number limit existed do not have one. */
+export const numberLimit = (cfg: Partial<GameConfig>) => cfg.maxBetPerNumber ?? INITIAL_GAME_CONFIG.maxBetPerNumber;
 
 export const INITIAL_STARTING_BALANCE = 10_000;
 

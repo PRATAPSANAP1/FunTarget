@@ -227,15 +227,19 @@ const act = (fn: () => Promise<void>) =>
     }
   }));
 
-/** Puts chips on numbers if the wallet and the round limit allow it. */
+/** Puts chips on numbers if the wallet and the limits allow it. */
 function addChips(chips: Record<number, number>) {
   const { round, draft, balance, bets } = read();
   if (round?.status !== 'BETTING_OPEN') return;
   const total = sum(draft) + sum(chips);
   if (total > balance) return notify('error', 'You do not have enough coins.');
   if (total + sum(confirmedByNumber(bets)) > round.maxBetPerRound) return notify('error', `The limit is ${round.maxBetPerRound.toLocaleString('en')} coins per round.`);
+  const placed = confirmedByNumber(bets);
   const next = { ...draft };
-  for (const [n, amount] of Object.entries(chips)) next[+n] = (next[+n] ?? 0) + amount;
+  for (const [n, amount] of Object.entries(chips)) {
+    next[+n] = (next[+n] ?? 0) + amount;
+    if (next[+n]! + (placed[+n] ?? 0) > round.maxBetPerNumber) return notify('error', `The limit is ${round.maxBetPerNumber.toLocaleString('en')} coins on one number.`);
+  }
   set({ draft: next });
 }
 

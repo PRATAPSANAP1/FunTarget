@@ -1,6 +1,7 @@
+import { User } from 'lucide-react';
 import { useState } from 'react';
 import { errorMessage, get, patch } from '../lib/api';
-import { coins, useLoad } from '../lib/format';
+import { coins, short, useLoad } from '../lib/format';
 import type { RoundStatus } from '../lib/types';
 import { Loaded, Notice } from '../ui/kit';
 
@@ -43,7 +44,7 @@ export function Control() {
             {rooms.map(({ round, ...room }) => {
               const canChoose = !!round && ['WAITING', 'BETTING_OPEN', 'BETTING_LOCKED'].includes(round.status);
               return (
-                <section key={room.id} className="panel p-5" aria-label={room.name}>
+                <section key={room.id} className="panel p-3 sm:p-5" aria-label={room.name}>
                   <div className="mb-4 flex flex-wrap items-baseline gap-x-5 gap-y-1">
                     <h2 className="text-3xl">{room.name}</h2>
                     <span>{coins(room.activePlayers)} online</span>
@@ -57,7 +58,7 @@ export function Control() {
                   </div>
                   {round && (
                     <>
-                      <div className="grid grid-cols-2 gap-2 sm:grid-cols-5 lg:grid-cols-10">
+                      <div className="grid grid-cols-5 gap-1.5 sm:gap-2 lg:grid-cols-10">
                         {round.numbers.map((n) => {
                           const on = (round.winningNumber ?? round.adminNumber) === n.number;
                           return (
@@ -67,11 +68,15 @@ export function Control() {
                               aria-label={`Stop on ${n.number}. ${n.players} players, ${coins(n.coins)} coins`}
                               disabled={!canChoose}
                               onClick={() => void choose(round.id, n.number)}
-                              className={`grid justify-items-center rounded-lg p-3 ring-1 ${on ? 'bg-gold text-ink ring-gold' : 'bg-coal-2 ring-white/10 enabled:hover:ring-gold'}`}
+                              className={`grid justify-items-center rounded-lg px-1 py-2.5 ring-1 sm:p-3 ${on ? 'bg-gold text-ink ring-gold' : 'bg-coal-2 ring-white/10 enabled:hover:ring-gold'}`}
                             >
                               <span className="font-display text-4xl font-extrabold leading-none">{n.number}</span>
-                              <span className="mt-2 font-semibold">{n.players} {n.players === 1 ? 'player' : 'players'}</span>
-                              <span className={`text-sm ${on ? '' : 'text-mute'}`}>{coins(n.coins)} coins</span>
+                              <span className="mt-2 flex items-center gap-1 font-semibold">
+                                {n.players} <User size={14} className="sm:hidden" aria-hidden /><span className="hidden sm:inline">{n.players === 1 ? 'player' : 'players'}</span>
+                              </span>
+                              <span className={`text-sm ${on ? '' : 'text-mute'}`}>
+                                <span className="sm:hidden">{short(n.coins)}</span><span className="hidden sm:inline">{coins(n.coins)} coins</span>
+                              </span>
                             </button>
                           );
                         })}

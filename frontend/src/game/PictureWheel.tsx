@@ -1,18 +1,19 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import coinsArt from '../assets/coins.webp';
+import hubArt from '../assets/hub.webp';
 import wheelArt from '../assets/wheel.webp';
 import { prefersReducedMotion, WheelMotion, type Spin } from './spin';
 
-/** The turning ring of the pictured wheel, with the coins and chest that stand in front of it. */
+/** Everything inside the pictured rim, turning as one piece, with the coins and chest that stand in front of it. */
 export function PictureWheel({ spin, resting, now }: { spin: Spin | null; resting: number; now: () => number }) {
-  const ring = useRef<HTMLImageElement>(null);
+  const rotor = useRef<HTMLDivElement>(null);
   const oval = useRef<HTMLDivElement>(null);
   const motion = useRef<WheelMotion>(null);
   if (!motion.current) {
     motion.current = new WheelMotion();
     motion.current.angle = resting;
   }
-  // The ring turns as a true circle; this presses it into the picture's oval at any screen shape.
+  // The wheel turns as a true circle; this presses it into the picture's oval at any screen shape.
   useLayoutEffect(() => {
     const el = oval.current!;
     const frame = el.parentElement!;
@@ -26,7 +27,7 @@ export function PictureWheel({ spin, resting, now }: { spin: Spin | null; restin
     const reduced = prefersReducedMotion();
     let frame = 0;
     const draw = () => {
-      ring.current!.style.transform = `rotate(${-motion.current!.update(spin, now(), reduced)}deg)`;
+      rotor.current!.style.transform = `rotate(${-motion.current!.update(spin, now(), reduced)}deg)`;
       if (spin && now() < spin.endsAt) frame = requestAnimationFrame(draw);
     };
     draw();
@@ -36,7 +37,10 @@ export function PictureWheel({ spin, resting, now }: { spin: Spin | null; restin
     <>
       <div className="at wheel" style={{ '--x': 285.3, '--y': 57.7, '--w': 386.7, '--h': 292.4 } as React.CSSProperties} aria-hidden>
         <div ref={oval}>
-          <img ref={ring} src={wheelArt} alt="" draggable={false} data-testid="wheel" />
+          <div ref={rotor} className="rotor" data-testid="wheel">
+            <img className="hub" src={hubArt} alt="" draggable={false} />
+            <img src={wheelArt} alt="" draggable={false} />
+          </div>
         </div>
       </div>
       <img className="at pointer-events-none max-w-none" style={{ '--x': 280, '--y': 230, '--w': 410, '--h': 130 } as React.CSSProperties} src={coinsArt} alt="" draggable={false} />

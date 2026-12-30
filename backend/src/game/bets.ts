@@ -1,7 +1,7 @@
 import type { Bet, BetSelection, GameRound } from '@prisma/client';
 import { isUniqueViolation, transact, type Tx } from '../lib/db.js';
 import { badRequest, conflict, forbidden, notFound } from '../lib/errors.js';
-import { isChipAmount, rewardFor, type GameConfig } from './rules.js';
+import { isChipAmount, numberLimit, rewardFor, type GameConfig } from './rules.js';
 import { changeBalance } from './wallet.js';
 
 type BetWithSelections = Bet & { selections: BetSelection[] };
@@ -29,6 +29,8 @@ export function betView(bet: BetWithSelections, multipliers: number[]) {
 }
 
 const configOf = (round: Pick<GameRound, 'config'>) => round.config as unknown as GameConfig;
+
+const overNumberLimit = (cfg: GameConfig) => badRequest('BET_LIMIT', `The limit is ${numberLimit(cfg).toLocaleString('en')} coins on one number.`);
 
 /**
  * Takes a shared lock on the round and checks betting is open. The engine's lock transition
@@ -79,6 +81,7 @@ export async function placeBet(input: PlaceInput) {
       if (selections.some((s) => !isChipAmount(s.amount, cfg.chips))) {
         throw badRequest('INVALID_CHIP_AMOUNT', 'That amount cannot be made from the available chips.');
       }
+      if (selections.some((s) => s.amount > numberLimit(cfg))) throw overNumberLimit(cfg);
       const total = selections.reduce((sum, s) => sum + s.amount, 0);
       if (total > cfg.maxBetPerRound) {
         throw badRequest('BET_LIMIT', `The limit is ${cfg.maxBetPerRound} coins per round.`);
@@ -132,6 +135,13 @@ export async function confirmBet(userId: string, betId: string) {
     if ((placed._sum.totalAmount ?? 0n) + bet.totalAmount > BigInt(cfg.maxBetPerRound)) {
       throw badRequest('BET_LIMIT', `The limit is ${cfg.maxBetPerRound} coins per round.`);
     }
+    const onNumbers = await tx.betSelection.groupBy({
+      by: ['number'],
+      where: { cancelledAt: null, bet: { roundId: bet.roundId, userId, status: 'CONFIRMED' } },
+      _sum: { amount: true },
+    });
+    const already = new Map(onNumbers.map((n) => [n.number, n._sum.amount ?? 0n]));
+    if (bet.selections.some((s) => (already.get(s.number) ?? 0n) + s.amount > BigInt(numberLimit(cfg)))) throw overNumberLimit(cfg);
     const confirmed = await tx.bet.update({
       where: { id: betId },
       data: { status: 'CONFIRMED', confirmedAt: new Date() },

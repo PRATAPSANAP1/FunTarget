@@ -11,6 +11,7 @@ export interface Round {
   chips: number[];
   multipliers: number[];
   maxBetPerRound: number;
+  maxBetPerNumber: number;
   minPlayers: number;
   bettingOpensAt: number | null;
   bettingClosesAt: number | null;

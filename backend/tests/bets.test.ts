@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { cancelBets, collectReward, confirmBet, placeBet } from '../src/game/bets.js';
+import { INITIAL_GAME_CONFIG } from '../src/game/rules.js';
+import { GAME_DEFAULTS_KEY, getGameDefaults } from '../src/game/settings.js';
 import { creditOutstandingRewards, settleRound } from '../src/game/settlement.js';
 import { prisma, transact } from '../src/lib/db.js';
 import { balanceOf, ledgerMismatches, makeRoom, openRound, player, resetData, seat } from './helpers.js';
@@ -32,7 +34,7 @@ describe('placing', () => {
   it.each([
     ['an amount the chips cannot make', [[1, 0.5]], undefined],
     ['the same number twice', [[1, 10], [1, 10]], 'DUPLICATE_NUMBER'],
-    ['more than the round limit', [[1, 100_001]], 'BET_LIMIT'],
+    ['more than 5,000 on one number', [[1, 5_001]], 'BET_LIMIT'],
   ] as const)('rejects %s', async (_n, selections, code) => {
     await expect(place(selections as never)).rejects.toMatchObject(code ? { code } : {});
   });
@@ -50,7 +52,38 @@ describe('placing', () => {
     await expect(confirmBet(userId, quote.id)).rejects.toMatchObject({ code: 'BETTING_CLOSED' });
     await expect(cancelBets(userId, { roundId })).rejects.toMatchObject({ code: 'BETTING_CLOSED' });
   });
+  it('rejects more than the round limit', async () => {
+    await prisma.gameRound.update({ where: { id: roundId }, data: { config: { ...INITIAL_GAME_CONFIG, maxBetPerRound: 1_000 } } });
+    await expect(place([[1, 600], [2, 600]])).rejects.toMatchObject({ code: 'BET_LIMIT' });
+  });
+  it('allows 5,000 on each of several numbers but never more on one, across bets', async () => {
+    await prisma.wallet.update({ where: { userId }, data: { balance: 100_000 } });
+    await bet([[1, 5_000], [2, 5_000], [3, 4_000]]);
+    await expect(bet([[1, 1]])).rejects.toMatchObject({ code: 'BET_LIMIT' });
+    await bet([[3, 1_000]]);
+    await expect(bet([[3, 1], [4, 1]])).rejects.toMatchObject({ code: 'BET_LIMIT' });
+    expect(await balanceOf(userId)).toBe(85_000); // refused bets cost nothing
+    await cancelBets(userId, { roundId, number: 1 });
+    await bet([[1, 5_000]]);
+    expect(await balanceOf(userId)).toBe(85_000); // cancelling made room for the same bet again
+  });
+  it('holds the number limit when bets race', async () => {
+    const quotes = [];
+    for (let i = 0; i < 4; i++) quotes.push(await place([[6, 2_000]]));
+    await prisma.bet.updateMany({ where: { userId }, data: { status: 'PENDING' } });
+    const results = await Promise.allSettled(quotes.map((q) => confirmBet(userId, q.id)));
+    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(2);
+    expect(await balanceOf(userId)).toBe(6_000);
+  });
+  it('uses 5,000 for rounds and settings saved before the limit existed', async () => {
+    const { maxBetPerNumber: _, ...old } = INITIAL_GAME_CONFIG;
+    await prisma.gameRound.update({ where: { id: roundId }, data: { config: old } });
+    await expect(place([[1, 5_001]])).rejects.toMatchObject({ code: 'BET_LIMIT' });
+    await prisma.systemSetting.update({ where: { key: GAME_DEFAULTS_KEY }, data: { value: old } });
+    expect((await getGameDefaults()).maxBetPerNumber).toBe(5_000);
+  });
   it('applies the limit across several bets, under concurrency', async () => {
+    await prisma.gameRound.update({ where: { id: roundId }, data: { config: { ...INITIAL_GAME_CONFIG, maxBetPerNumber: 100_000 } } });
     await prisma.wallet.update({ where: { userId }, data: { balance: 1_000_000 } });
     const quotes = [];
     for (let i = 0; i < 3; i++) {

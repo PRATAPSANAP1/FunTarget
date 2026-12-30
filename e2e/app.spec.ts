@@ -80,6 +80,7 @@ test('the wheel turns and stops on the winning number', async ({ page }) => {
   const [ring, table] = [(await page.getByTestId('wheel').locator('..').boundingBox())!, (await page.locator('.table').boundingBox())!];
   expect(Math.abs(((ring.x + ring.width / 2 - table.x) / table.width) * 960 - 478.6)).toBeLessThan(1);
   expect(Math.abs(((ring.y + ring.height / 2 - table.y) / table.height) * 540 - 203.9)).toBeLessThan(1);
+  await expect(page.getByTestId('wheel').locator('img')).toHaveCount(2); // the numbered ring and the centre turn together
   const angle = () => page.getByTestId('wheel').evaluate((el) => Number(el.style.transform.match(/-?[\d.]+/)?.[0] ?? 0));
   await expect(status(page)).toHaveText('Wheel spinning', { timeout: 60_000 });
   const before = await angle();

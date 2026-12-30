@@ -111,7 +111,7 @@ export function Modal({ title, onClose, children }: { title: string; onClose: ()
   }, []);
   return (
     <dialog ref={ref} onClose={onClose} onClick={(e) => e.target === ref.current && ref.current.close()} className="panel m-auto max-h-[90dvh] w-[min(560px,calc(100vw-2rem))] overflow-y-auto p-0 text-white backdrop:bg-black/75">
-      <div className="p-5">
+      <div className="p-4 sm:p-5">
         <div className="mb-4 flex items-center justify-between gap-3">
           <h2 className="text-2xl">{title}</h2>
           <button className="grid h-11 w-11 place-items-center rounded-lg text-mute hover:text-white" onClick={() => ref.current!.close()} aria-label="Close">
@@ -128,27 +128,30 @@ export interface Column<T> {
   head: string;
   cell: (row: T) => ReactNode;
   right?: boolean;
+  /** Takes the full width of a stacked card. */
+  wide?: boolean;
 }
 
-export function Table<T>({ rows, columns, keyOf, empty }: { rows: T[]; columns: Column<T>[]; keyOf: (row: T) => string; empty: string }) {
+/** `stack` turns each row into a card on phones and tablets, headed by the first column. The roles keep it a table for screen readers. */
+export function Table<T>({ rows, columns, keyOf, empty, stack }: { rows: T[]; columns: Column<T>[]; keyOf: (row: T) => string; empty: string; stack?: boolean }) {
   if (rows.length === 0) return <p className="py-8 text-center text-mute">{empty}</p>;
   return (
     <div className="overflow-x-auto">
-      <table className="w-full min-w-max text-left text-[15px]">
-        <thead>
-          <tr className="text-sm text-mute">
+      <table role="table" className={`w-full text-left text-[15px] ${stack ? 'stack lg:min-w-max' : 'min-w-max'}`}>
+        <thead role="rowgroup">
+          <tr role="row" className="text-sm text-mute">
             {columns.map((c) => (
-              <th key={c.head} className={`px-3 py-2 font-semibold ${c.right ? 'text-right' : ''}`}>
+              <th key={c.head} role="columnheader" className={`px-3 py-2 font-semibold ${c.right ? 'text-right' : ''}`}>
                 {c.head}
               </th>
             ))}
           </tr>
         </thead>
-        <tbody>
+        <tbody role="rowgroup">
           {rows.map((r) => (
-            <tr key={keyOf(r)} className="border-t border-line">
+            <tr key={keyOf(r)} role="row" className="border-t border-line">
               {columns.map((c) => (
-                <td key={c.head} className={`px-3 py-2.5 ${c.right ? 'text-right tabular-nums' : ''}`}>
+                <td key={c.head} role="cell" data-label={c.head} className={`px-3 py-2.5 ${c.right ? 'text-right tabular-nums' : ''} ${c.wide ? 'wide' : ''}`}>
                   {c.cell(r)}
                 </td>
               ))}

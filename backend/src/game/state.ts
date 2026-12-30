@@ -2,7 +2,7 @@ import type { GameResult, GameRound } from '@prisma/client';
 import { prisma } from '../lib/db.js';
 import { notFound } from '../lib/errors.js';
 import { roundBets } from './bets.js';
-import { WHEEL_ORDER, type GameConfig } from './rules.js';
+import { numberLimit, WHEEL_ORDER, type GameConfig } from './rules.js';
 
 const ms = (d: Date | null) => d?.getTime() ?? null;
 
@@ -20,6 +20,7 @@ export function publicRound(round: RoundWithResult) {
     chips: cfg.chips,
     multipliers: cfg.multipliers,
     maxBetPerRound: cfg.maxBetPerRound,
+    maxBetPerNumber: numberLimit(cfg),
     minPlayers: cfg.minPlayers,
     bettingOpensAt: ms(round.bettingOpensAt),
     bettingClosesAt: ms(round.bettingClosesAt),
