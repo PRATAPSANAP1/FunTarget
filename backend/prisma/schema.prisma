@@ -1,0 +1,407 @@
+// FUN TARGET data model. Coins are whole virtual units stored as BIGINT.
+// They have no monetary value and there is no deposit/withdrawal concept anywhere in the schema.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+enum RoomCategory {
+  BEGINNER
+  STANDARD
+  ADVANCED
+  PRIVATE
+}
+
+enum RoomStatus {
+  OPEN
+  DISABLED
+  CLOSED
+}
+
+enum RoundStatus {
+  WAITING
+  BETTING_OPEN
+  BETTING_LOCKED
+  SPINNING
+  RESULT_DECLARED
+  COMPLETED
+}
+
+enum BetStatus {
+  PENDING
+  CONFIRMED
+  CANCELLED
+  WON
+  LOST
+}
+
+enum TransactionType {
+  INITIAL_GRANT
+  BET
+  BET_REFUND
+  REWARD
+  ADMIN_GRANT
+  ADMIN_DEDUCTION
+}
+
+enum AuditCategory {
+  ADMIN
+  SECURITY
+  SYSTEM
+}
+
+model User {
+  id           String     @id @default(uuid()) @db.Uuid
+  email        String     @unique
+  username     String     @unique
+  passwordHash String     @map("password_hash")
+  status       UserStatus @default(ACTIVE)
+  lastSeenAt   DateTime?  @map("last_seen_at") @db.Timestamptz(3)
+  createdAt    DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  profile        PlayerProfile?
+  wallet         Wallet?
+  statistics     PlayerStatistics?
+  admin          AdminUser?
+  refreshTokens  RefreshToken[]
+  passwordResets PasswordResetToken[]
+  memberships    RoomMember[]
+  bets           Bet[]
+  history        GameHistory[]
+  achievements   PlayerAchievement[]
+  notifications  Notification[]
+
+  @@index([createdAt])
+  @@index([lastSeenAt])
+  @@map("users")
+}
+
+model PlayerProfile {
+  userId      String   @id @map("user_id") @db.Uuid
+  displayName String   @map("display_name")
+  avatar      String   @default("crown")
+  bio         String   @default("")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("player_profiles")
+}
+
+model RefreshToken {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  familyId  String    @map("family_id") @db.Uuid
+  tokenHash String    @unique @map("token_hash")
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz(3)
+  rotatedAt DateTime? @map("rotated_at") @db.Timestamptz(3)
+  revokedAt DateTime? @map("revoked_at") @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([familyId])
+  @@map("refresh_tokens")
+}
+
+model PasswordResetToken {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  tokenHash String    @unique @map("token_hash")
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz(3)
+  usedAt    DateTime? @map("used_at") @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("password_reset_tokens")
+}
+
+model Wallet {
+  id           String              @id @default(uuid()) @db.Uuid
+  userId       String              @unique @map("user_id") @db.Uuid
+  balance      BigInt              @default(0)
+  createdAt    DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+  user         User                @relation(fields: [userId], references: [id], onDelete: Restrict)
+  transactions WalletTransaction[]
+
+  @@map("wallets")
+}
+
+/// Append-only ledger. `reference` is globally unique, which is what makes every balance change idempotent.
+model WalletTransaction {
+  id           String          @id @default(uuid()) @db.Uuid
+  walletId     String          @map("wallet_id") @db.Uuid
+  type         TransactionType
+  amount       BigInt
+  balanceAfter BigInt          @map("balance_after")
+  reference    String          @unique
+  roundId      String?         @map("round_id") @db.Uuid
+  betId        String?         @map("bet_id") @db.Uuid
+  note         String?
+  createdAt    DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  wallet       Wallet          @relation(fields: [walletId], references: [id], onDelete: Restrict)
+  round        GameRound?      @relation(fields: [roundId], references: [id], onDelete: Restrict)
+  bet          Bet?            @relation(fields: [betId], references: [id], onDelete: Restrict)
+
+  @@index([walletId, createdAt(sort: Desc)])
+  @@index([roundId])
+  @@index([type, createdAt])
+  @@map("wallet_transactions")
+}
+
+model GameRoom {
+  id          String       @id @default(uuid()) @db.Uuid
+  name        String       @unique
+  description String       @default("")
+  category    RoomCategory
+  status      RoomStatus   @default(OPEN)
+  capacity    Int          @default(100)
+  accessCode  String?      @map("access_code")
+  /// Partial GameConfig: only the keys that override system_settings["game.defaults"].
+  config      Json         @default("{}")
+  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+  members     RoomMember[]
+  rounds      GameRound[]
+
+  @@index([status, category])
+  @@map("game_rooms")
+}
+
+model RoomMember {
+  id       String    @id @default(uuid()) @db.Uuid
+  roomId   String    @map("room_id") @db.Uuid
+  userId   String    @map("user_id") @db.Uuid
+  joinedAt DateTime  @default(now()) @map("joined_at") @db.Timestamptz(3)
+  leftAt   DateTime? @map("left_at") @db.Timestamptz(3)
+  room     GameRoom  @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([roomId, userId])
+  @@index([userId])
+  @@index([roomId, leftAt])
+  @@map("room_members")
+}
+
+model GameRound {
+  id              String              @id @default(uuid()) @db.Uuid
+  roomId          String              @map("room_id") @db.Uuid
+  roundNumber     Int                 @map("round_number")
+  status          RoundStatus         @default(WAITING)
+  /// Full GameConfig frozen at creation. Admin edits only ever affect later rounds.
+  config          Json
+  /// SHA-256 of the server seed, published before betting opens.
+  commitment      String
+  /// AES-256-GCM encrypted until the round completes, so a DB read alone cannot predict a result.
+  encryptedSeed   String              @map("encrypted_seed")
+  /// Number chosen by an administrator before the spin. Null means the seed decides.
+  adminNumber     Int?                @map("admin_number")
+  bettingOpensAt  DateTime?           @map("betting_opens_at") @db.Timestamptz(3)
+  bettingClosesAt DateTime?           @map("betting_closes_at") @db.Timestamptz(3)
+  spinStartsAt    DateTime?           @map("spin_starts_at") @db.Timestamptz(3)
+  spinEndsAt      DateTime?           @map("spin_ends_at") @db.Timestamptz(3)
+  completesAt     DateTime?           @map("completes_at") @db.Timestamptz(3)
+  completedAt     DateTime?           @map("completed_at") @db.Timestamptz(3)
+  createdAt       DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+  room            GameRoom            @relation(fields: [roomId], references: [id], onDelete: Restrict)
+  result          GameResult?
+  bets            Bet[]
+  history         GameHistory[]
+  transactions    WalletTransaction[]
+
+  @@unique([roomId, roundNumber])
+  @@index([status])
+  @@index([completedAt])
+  @@map("game_rounds")
+}
+
+/// One row per round (unique round_id). A database trigger rejects UPDATE of the outcome and any DELETE.
+model GameResult {
+  id            String    @id @default(uuid()) @db.Uuid
+  roundId       String    @unique @map("round_id") @db.Uuid
+  winningNumber Int       @map("winning_number")
+  finalAngle    Int       @map("final_angle")
+  /// Told to players with the result.
+  chosenByAdmin Boolean   @default(false) @map("chosen_by_admin")
+  /// Null until the round completes, then the plain seed for public verification.
+  revealedSeed  String?   @map("revealed_seed")
+  revealedAt    DateTime? @map("revealed_at") @db.Timestamptz(3)
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  round         GameRound @relation(fields: [roundId], references: [id], onDelete: Restrict)
+
+  @@index([createdAt])
+  @@map("game_results")
+}
+
+model Bet {
+  id             String              @id @default(uuid()) @db.Uuid
+  roundId        String              @map("round_id") @db.Uuid
+  userId         String              @map("user_id") @db.Uuid
+  status         BetStatus           @default(PENDING)
+  totalAmount    BigInt              @map("total_amount")
+  rewardAmount   BigInt              @default(0) @map("reward_amount")
+  idempotencyKey String              @map("idempotency_key")
+  confirmedAt    DateTime?           @map("confirmed_at") @db.Timestamptz(3)
+  createdAt      DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+  round          GameRound           @relation(fields: [roundId], references: [id], onDelete: Restrict)
+  user           User                @relation(fields: [userId], references: [id], onDelete: Restrict)
+  selections     BetSelection[]
+  transactions   WalletTransaction[]
+
+  @@unique([userId, idempotencyKey])
+  @@index([roundId, status])
+  @@index([userId, createdAt(sort: Desc)])
+  @@map("bets")
+}
+
+model BetSelection {
+  id          String    @id @default(uuid()) @db.Uuid
+  betId       String    @map("bet_id") @db.Uuid
+  number      Int
+  amount      BigInt
+  cancelledAt DateTime? @map("cancelled_at") @db.Timestamptz(3)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  bet         Bet       @relation(fields: [betId], references: [id], onDelete: Cascade)
+
+  @@unique([betId, number])
+  @@map("bet_selections")
+}
+
+/// One settled row per player per round. `collectedAt` guards the single reward credit.
+model GameHistory {
+  id            String    @id @default(uuid()) @db.Uuid
+  roundId       String    @map("round_id") @db.Uuid
+  userId        String    @map("user_id") @db.Uuid
+  winningNumber Int       @map("winning_number")
+  totalBet      BigInt    @map("total_bet")
+  reward        BigInt
+  collectedAt   DateTime? @map("collected_at") @db.Timestamptz(3)
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  round         GameRound @relation(fields: [roundId], references: [id], onDelete: Restrict)
+  user          User      @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@unique([roundId, userId])
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([createdAt])
+  @@map("game_history")
+}
+
+model PlayerStatistics {
+  userId        String   @id @map("user_id") @db.Uuid
+  roundsPlayed  Int      @default(0) @map("rounds_played")
+  wins          Int      @default(0)
+  losses        Int      @default(0)
+  totalBet      BigInt   @default(0) @map("total_bet")
+  totalReward   BigInt   @default(0) @map("total_reward")
+  biggestReward BigInt   @default(0) @map("biggest_reward")
+  currentStreak Int      @default(0) @map("current_streak")
+  bestStreak    Int      @default(0) @map("best_streak")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([wins(sort: Desc)])
+  @@index([totalReward(sort: Desc)])
+  @@map("player_statistics")
+}
+
+model Achievement {
+  code        String              @id
+  name        String
+  description String
+  icon        String
+  metric      String
+  threshold   BigInt
+  createdAt   DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  players     PlayerAchievement[]
+
+  @@map("achievements")
+}
+
+model PlayerAchievement {
+  userId          String      @map("user_id") @db.Uuid
+  achievementCode String      @map("achievement_code")
+  unlockedAt      DateTime    @default(now()) @map("unlocked_at") @db.Timestamptz(3)
+  user            User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  achievement     Achievement @relation(fields: [achievementCode], references: [code], onDelete: Cascade)
+
+  @@id([userId, achievementCode])
+  @@map("player_achievements")
+}
+
+model Notification {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  type      String
+  title     String
+  body      String
+  readAt    DateTime? @map("read_at") @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@map("notifications")
+}
+
+model AdminRole {
+  id          String      @id @default(uuid()) @db.Uuid
+  name        String      @unique
+  permissions String[]
+  createdAt   DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  admins      AdminUser[]
+
+  @@map("admin_roles")
+}
+
+model AdminUser {
+  userId    String    @id @map("user_id") @db.Uuid
+  roleId    String    @map("role_id") @db.Uuid
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role      AdminRole @relation(fields: [roleId], references: [id], onDelete: Restrict)
+
+  @@map("admin_users")
+}
+
+/// No foreign key on the actor: audit rows must outlive whatever they describe.
+model AuditLog {
+  id         String        @id @default(uuid()) @db.Uuid
+  category   AuditCategory
+  action     String
+  actorId    String?       @map("actor_id") @db.Uuid
+  targetType String?       @map("target_type")
+  targetId   String?       @map("target_id")
+  details    Json          @default("{}")
+  ip         String?
+  createdAt  DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([category, createdAt(sort: Desc)])
+  @@index([actorId])
+  @@index([targetId])
+  @@map("audit_logs")
+}
+
+model SystemSetting {
+  key       String   @id
+  value     Json
+  updatedBy String?  @map("updated_by") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("system_settings")
+}

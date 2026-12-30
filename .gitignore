@@ -1,0 +1,14 @@
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+.dev/
+test-results/
+playwright-report/
+*.log
+fun_target_login_components_HD/
+Recording *.mp4
+login page.jpeg
+logo.jpeg
+main page.jpeg

@@ -1,0 +1,37 @@
+# Manual deployment. Needs these repository settings (none are included here):
+#   secrets.AWS_DEPLOY_ROLE_ARN    IAM role that trusts GitHub OIDC
+#   vars.AWS_REGION, ECR_REPOSITORY, STATIC_BUCKET, SSM_TARGET_TAG (tag:Key=Value of the EC2 hosts)
+name: Deploy
+on: { workflow_dispatch: {} }
+permissions: { contents: read, id-token: write }
+concurrency: production
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+      - name: Build and push the backend image
+        env: { IMAGE: '${{ steps.ecr.outputs.registry }}/${{ vars.ECR_REPOSITORY }}:${{ github.sha }}' }
+        run: |
+          docker build -f deploy/backend.Dockerfile -t "$IMAGE" .
+          docker push "$IMAGE"
+      - name: Build and upload the frontend
+        run: |
+          npm ci -w frontend --include=dev --ignore-scripts
+          npm run build -w frontend
+          aws s3 sync frontend/dist "s3://${{ vars.STATIC_BUCKET }}" --exclude index.html --cache-control "public,max-age=31536000,immutable"
+          aws s3 cp frontend/dist/index.html "s3://${{ vars.STATIC_BUCKET }}/index.html" --cache-control no-cache
+      - name: Roll the backend, one host at a time
+        env: { IMAGE: '${{ steps.ecr.outputs.registry }}/${{ vars.ECR_REPOSITORY }}:${{ github.sha }}' }
+        run: |
+          aws ssm send-command --document-name AWS-RunShellScript --targets "Key=${{ vars.SSM_TARGET_TAG }}" \
+            --max-concurrency 1 --max-errors 0 --parameters "commands=[\"/opt/funtarget/release.sh $IMAGE\"]"

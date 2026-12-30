@@ -1,0 +1,175 @@
+import { randomUUID } from 'node:crypto';
+import type { Socket } from 'socket.io-client';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { commit, decryptSeed, deriveResult } from '../src/game/fairness.js';
+import { prisma } from '../src/lib/db.js';
+import { startServer } from '../src/server.js';
+import { balanceOf, call, client, FAST, ledgerMismatches, makeRoom, once, player, resetData } from './helpers.js';
+
+let servers: Awaited<ReturnType<typeof startServer>>[] = [];
+let sockets: Socket[] = [];
+const boot = async () => {
+  const s = await startServer(0);
+  servers.push(s);
+  return s;
+};
+const open = (port: number, token: string) => {
+  const s = client(port, token);
+  sockets.push(s);
+  return s;
+};
+const bet = async (s: Socket, roundId: string, number: number, amount: number) => {
+  const quote = await call(s, 'bet:place', { roundId, selections: [{ number, amount }], idempotencyKey: randomUUID() });
+  return call(s, 'bet:confirm', { betId: quote.id });
+};
+
+beforeEach(async () => {
+  await resetData();
+});
+afterEach(async () => {
+  sockets.forEach((s) => s.disconnect());
+  await Promise.all(servers.map((s) => s.stop()));
+  servers = [];
+  sockets = [];
+});
+
+describe('round over sockets', () => {
+  it('refuses unauthenticated connections', async () => {
+    const { port } = await boot();
+    const err = await once<Error>(open(port, 'nope'), 'connect_error');
+    expect(err.message).toBe('unauthorized');
+  });
+
+  it('stops on the number an administrator chose, says so, and is random again next round', async () => {
+    const room = await makeRoom();
+    const { port } = await boot();
+    const a = await player();
+    const s = open(port, a.token);
+    const started = once(s, 'game:round-start');
+    await call(s, 'room:join', { roomId: room.id });
+    const { round } = await started;
+    const seed = await prisma.gameRound.findUniqueOrThrow({ where: { id: round.id } });
+    const chosen = (deriveResult(decryptSeed(seed.encryptedSeed, round.id), round.id) + 1) % 10; // never the random one
+    await bet(s, round.id, chosen, 100);
+    const [result, next] = [once(s, 'game:result'), once(s, 'game:result', (e: any) => e.round.id !== round.id)];
+    await prisma.gameRound.update({ where: { id: round.id }, data: { adminNumber: chosen } });
+    expect((await result).round.result).toMatchObject({ winningNumber: chosen, chosenByAdmin: true });
+    expect((await next).round.result.chosenByAdmin).toBe(false);
+    expect(await balanceOf(a.id)).toBe(9_900 + 100 * round.multipliers[chosen]);
+    expect(await ledgerMismatches()).toEqual([]);
+  });
+
+  it('runs every state in order, shares one result and pays privately', async () => {
+    const room = await makeRoom();
+    const { port } = await boot();
+    const [a, b] = [await player(), await player()];
+    const [sa, sb] = [open(port, a.token), open(port, b.token)];
+    const seen: string[] = [];
+    const privateToB: unknown[] = [];
+    for (const [event, name] of [['game:round-start', 'BETTING_OPEN'], ['game:betting-closed', 'BETTING_LOCKED'], ['game:spin', 'SPINNING'], ['game:result', 'RESULT_DECLARED'], ['game:round-completed', 'COMPLETED']] as const) {
+      sa.on(event, (e) => {
+        expect(e.round.status).toBe(name);
+        seen.push(name);
+      });
+    }
+    sb.on('wallet:update', (w) => privateToB.push(w));
+    const startA = once(sa, 'game:round-start');
+    const startB = once(sb, 'game:round-start');
+    const timers = [once(sa, 'game:timer', (t: any) => t.status === 'BETTING_OPEN'), once(sb, 'game:timer', (t: any) => t.status === 'BETTING_OPEN')];
+    const events = ['game:betting-closed', 'game:spin', 'game:result', 'game:round-completed'].map((e) => once(sa, e));
+    const resultB = once(sb, 'game:result');
+    await Promise.all([call(sa, 'room:join', { roomId: room.id }), call(sb, 'room:join', { roomId: room.id })]);
+
+    const [ra, rb] = await Promise.all([startA, startB]);
+    expect(ra.round.id).toBe(rb.round.id);
+    expect(ra.round.result).toBeNull();
+    const [ta, tb] = await Promise.all(timers);
+    expect(ta.endsAt).toBe(tb.endsAt);
+
+    for (let n = 0; n < 10; n++) await bet(sa, ra.round.id, n, 10); // covers all numbers: certain win of 90
+    expect(await balanceOf(a.id)).toBe(9_900);
+
+    const [closed, spin, result, completed] = await Promise.all(events);
+    expect(closed.round.result).toBeNull();
+    await expect(bet(sa, ra.round.id, 1, 10)).rejects.toMatchObject({ code: expect.stringMatching(/BETTING_CLOSED/) });
+    expect((await resultB).winningNumber).toBe(result.winningNumber);
+    expect(spin.round.result.winningNumber).toBe(result.winningNumber);
+    expect(spin.round.result.finalAngle).toBe(result.winningNumber * 36);
+    expect(seen.slice(0, 5)).toEqual(['BETTING_OPEN', 'BETTING_LOCKED', 'SPINNING', 'RESULT_DECLARED', 'COMPLETED']);
+
+    const { revealedSeed, commitment, id } = completed.round;
+    expect(commitment).toBe(ra.round.commitment);
+    expect(commit(revealedSeed, id)).toBe(commitment);
+    expect(deriveResult(revealedSeed, id)).toBe(result.winningNumber);
+
+    expect(await balanceOf(a.id)).toBe(9_990);
+    expect(privateToB).toEqual([]);
+    expect(JSON.stringify(result)).not.toContain('balance');
+  });
+
+  it('restores bets, balance and round after a reconnect', async () => {
+    const room = await makeRoom({ ...FAST, bettingMs: 5000 });
+    const { port } = await boot();
+    const p = await player();
+    const s1 = open(port, p.token);
+    const start = once(s1, 'game:round-start');
+    await call(s1, 'room:join', { roomId: room.id });
+    const { round } = await start;
+    await bet(s1, round.id, 6, 500);
+    s1.disconnect();
+    const s2 = open(port, p.token);
+    const state = await call(s2, 'room:join', { roomId: room.id });
+    expect(state).toMatchObject({ balance: 9_500, round: { id: round.id, status: 'BETTING_OPEN' } });
+    expect(state.myBets[0].selections).toMatchObject([{ number: 6, amount: 500 }]);
+  });
+
+  it('waits while nobody is in the room', async () => {
+    const room = await makeRoom();
+    await boot();
+    await new Promise((r) => setTimeout(r, 1500));
+    expect(await prisma.gameRound.findMany({ where: { roomId: room.id }, select: { status: true } })).toEqual([{ status: 'WAITING' }]);
+  });
+});
+
+describe('recovery and coordination', () => {
+  it('finishes an interrupted round after a server restart', async () => {
+    const room = await makeRoom({ ...FAST, bettingMs: 2500 });
+    const first = await boot();
+    const p = await player();
+    const s = open(first.port, p.token);
+    const start = once(s, 'game:round-start');
+    await call(s, 'room:join', { roomId: room.id });
+    const { round } = await start;
+    for (let n = 0; n < 10; n++) await bet(s, round.id, n, 100);
+    await first.stop();
+    servers = [];
+    await new Promise((r) => setTimeout(r, 2000)); // betting deadline passes while everything is down
+    expect((await prisma.gameRound.findUniqueOrThrow({ where: { id: round.id } })).status).toBe('BETTING_OPEN');
+
+    await boot();
+    await expect.poll(async () => (await prisma.gameRound.findUniqueOrThrow({ where: { id: round.id } })).status, { timeout: 10_000 }).toBe('COMPLETED');
+    expect(await balanceOf(p.id)).toBe(9_900);
+    expect(await ledgerMismatches()).toEqual([]);
+  });
+
+  it('two instances share rooms: one result per round, events reach both, failover works', async () => {
+    const room = await makeRoom();
+    const [one, two] = [await boot(), await boot()];
+    const [a, b] = [await player(), await player()];
+    const [sa, sb] = [open(one.port, a.token), open(two.port, b.token)];
+    const ra = once(sa, 'game:result');
+    const rb = once(sb, 'game:result');
+    await Promise.all([call(sa, 'room:join', { roomId: room.id }), call(sb, 'room:join', { roomId: room.id })]);
+    const [x, y] = await Promise.all([ra, rb]);
+    expect(x.round.id).toBe(y.round.id);
+    expect(x.winningNumber).toBe(y.winningNumber);
+
+    const next = once(sb, 'game:result', (r: any) => r.round.id !== x.round.id);
+    await one.stop();
+    servers = [two];
+    await next;
+    const rounds = await prisma.gameRound.findMany({ where: { roomId: room.id }, orderBy: { roundNumber: 'asc' }, include: { result: true } });
+    expect(rounds.map((r) => r.roundNumber)).toEqual(rounds.map((_, i) => i + 1));
+    expect(await prisma.gameResult.count()).toBe(rounds.filter((r) => r.result).length);
+  });
+});

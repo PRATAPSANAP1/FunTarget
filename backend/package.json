@@ -1,0 +1,48 @@
+{
+  "name": "@fun-target/backend",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch --env-file=.env src/index.ts",
+    "build": "prisma generate && tsc -p tsconfig.build.json",
+    "start": "node dist/index.js",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "seed": "tsx --env-file-if-exists=.env src/seed.ts",
+    "seed:prod": "node dist/seed.js",
+    "migrate": "prisma migrate deploy",
+    "loadtest": "tsx --env-file=.env loadtest/simulate.ts"
+  },
+  "dependencies": {
+    "@node-rs/argon2": "2.2.2",
+    "@prisma/client": "6.19.3",
+    "@socket.io/redis-adapter": "8.3.0",
+    "cookie-parser": "1.4.7",
+    "cors": "2.8.5",
+    "express": "5.3.0",
+    "express-rate-limit": "8.7.6",
+    "helmet": "9.0.0",
+    "ioredis": "5.8.2",
+    "jose": "6.3.1",
+    "nodemailer": "11.1.0",
+    "pino": "10.4.0",
+    "prisma": "6.19.3",
+    "rate-limit-redis": "6.0.2",
+    "socket.io": "4.8.4",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/cookie-parser": "^1.4.8",
+    "@types/cors": "^2.8.17",
+    "@types/express": "^5.0.0",
+    "@types/node": "^22.10.0",
+    "@types/nodemailer": "^7.0.0",
+    "@types/supertest": "^6.0.2",
+    "socket.io-client": "4.8.4",
+    "supertest": "^7.0.0",
+    "tsx": "4.23.16",
+    "typescript": "5.9.3",
+    "vitest": "5.1.2"
+  }
+}

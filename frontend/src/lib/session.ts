@@ -1,0 +1,47 @@
+import { create } from 'zustand';
+import { ApiError, get, onToken, refreshSession, request, setSession } from './api';
+import type { Me } from './types';
+
+interface SessionStore {
+  status: 'loading' | 'signedOut' | 'signedIn';
+  me: Me | null;
+  restore: () => Promise<void>;
+  reload: () => Promise<void>;
+  start: (path: '/auth/login' | '/auth/register', body: object) => Promise<void>;
+  logout: () => Promise<void>;
+  setBalance: (balance: number) => void;
+}
+
+export const useSession = create<SessionStore>((set, state) => ({
+  status: 'loading',
+  me: null,
+  async restore() {
+    try {
+      if (await refreshSession()) await state().reload();
+      else set({ status: 'signedOut', me: null });
+    } catch {
+      set({ status: 'signedOut', me: null });
+    }
+  },
+  async reload() {
+    set({ me: await get<Me>('/users/me'), status: 'signedIn' });
+  },
+  async start(path, body) {
+    const res = await request<{ data: { accessToken: string; expiresInSec: number } }>('POST', path, { body, anonymous: true });
+    setSession(res.data);
+    await state().reload();
+  },
+  async logout() {
+    try {
+      await request('POST', '/auth/logout', { anonymous: true });
+    } catch (err) {
+      if (!(err instanceof ApiError)) throw err;
+    }
+    setSession(null);
+  },
+  setBalance: (balance) => set((s) => (s.me ? { me: { ...s.me, balance } } : s)),
+}));
+
+onToken((token) => {
+  if (!token) useSession.setState({ status: 'signedOut', me: null });
+});

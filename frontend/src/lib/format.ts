@@ -1,0 +1,38 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { errorMessage } from './api';
+
+const number = new Intl.NumberFormat('en');
+const compact = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 });
+const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+export const coins = (n: number) => number.format(n);
+export const short = (n: number) => (Math.abs(n) < 10_000 ? number.format(n) : compact.format(n));
+export const when = (v: string | number | null) => (v ? dateTime.format(new Date(v)) : 'Never');
+
+/** Loads data, exposes errors, and optionally polls while the tab is visible. */
+export function useLoad<T>(load: () => Promise<T>, deps: unknown[], pollMs?: number) {
+  const [data, setData] = useState<T | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const latest = useRef(0);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const reload = useCallback(async () => {
+    const id = ++latest.current;
+    try {
+      const value = await load();
+      if (id === latest.current) {
+        setData(value);
+        setError(null);
+      }
+    } catch (err) {
+      if (id === latest.current) setError(errorMessage(err));
+    }
+  }, deps);
+  useEffect(() => {
+    void reload();
+    const timer = pollMs ? setInterval(() => document.visibilityState === 'visible' && void reload(), pollMs) : undefined;
+    return () => {
+      latest.current++;
+      clearInterval(timer);
+    };
+  }, [reload, pollMs]);
+  return { data, error, reload };
+}
