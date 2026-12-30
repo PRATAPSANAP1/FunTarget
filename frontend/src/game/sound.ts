@@ -39,14 +39,12 @@ function note(pitch: number, volume: number, length: number, delay: number) {
   tone.stop(start + length);
 }
 
-let tock = false;
-/** A watch: tick, tock, tick, tock. */
+/** A watch: the same tick every second. */
 export function tickSound() {
   if (document.hidden) return;
   if (context().state !== 'running') return unlock(); // a sound queued now would play late
-  tock = !tock;
-  knock('square', tock ? 2400 : 1900, 0.12, 0.03);
-  knock('triangle', tock ? 5200 : 4300, 0.15, 0.015);
+  knock('square', 2400, 0.12, 0.03);
+  knock('triangle', 5200, 0.15, 0.015);
 }
 
 const play = (sound: () => void) => void context().resume().then(sound).catch(() => {});

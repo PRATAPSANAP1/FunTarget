@@ -122,9 +122,12 @@ button:not(:disabled), a, select { cursor: pointer; }
 .hit:disabled { cursor: not-allowed; }
 .hit.lit { animation: lit .6s ease-in-out infinite alternate; }
 @keyframes lit { to { box-shadow: inset 0 0 calc(10 * var(--p)) #ffe08a, 0 0 calc(14 * var(--p)) #ffd76a; } }
-/* The Take button of a winner, and Prev Bet after a loss. */
-.hit.take { animation: take .7s steps(1) infinite; }
-@keyframes take { 0% { background: #ffe95c80; box-shadow: 0 0 calc(5 * var(--p)) calc(2 * var(--p)) #fff3b0, 0 0 calc(18 * var(--p)) calc(6 * var(--p)) #ffd21f; } 50% { background: none; box-shadow: none; } }
+/* The whole pictured button lights up: Take after a win and Prev Bet after a loss keep blinking, Bet Ok flashes when pressed.
+   The light has the button's own shape, which is lower than the area that can be tapped. */
+.blink::before, .flash::before { content: ''; position: absolute; inset: 21.5% 0 14.5% 0; border-radius: 0 calc(11 * var(--p)) calc(11 * var(--p)) 0; background: #ffe600a6; box-shadow: 0 0 calc(3 * var(--p)) calc(1.5 * var(--p)) #ffe600; animation: blink .7s steps(1) infinite; pointer-events: none; }
+.blink.right::before, .flash.right::before { inset-inline: 1.3% 0; border-radius: calc(11 * var(--p)) 0 0 calc(11 * var(--p)); }
+.flash::before { animation: blink .3s steps(1) 3 both; }
+@keyframes blink { 0% { opacity: 1; } 50%, 100% { opacity: 0; } }
 .coin::after { content: ''; position: absolute; inset: 22% 6%; border-radius: 50%; }
 .coin[aria-checked='true']::after { box-shadow: 0 0 0 calc(2 * var(--p)) #fff, 0 0 calc(10 * var(--p)) calc(3 * var(--p)) #ffe95c; }
 .coin:disabled::after { background: #1a1208b8; }
@@ -141,9 +144,9 @@ button:not(:disabled), a, select { cursor: pointer; }
 .ball3d::after { content: ''; position: absolute; inset: 0; border-radius: 50%; background: radial-gradient(circle at 50% 42%, #0000 62%, #2a120066 82%, #1a0a00cc 100%); }
 /* The lights around the time field, flashing in the last seconds before the numbers run out. */
 .hurry { border-radius: calc(9 * var(--p)); animation: hurry 1s steps(1) infinite; pointer-events: none; }
-@keyframes hurry { 0% { box-shadow: 0 0 calc(5 * var(--p)) calc(3 * var(--p)) #ff2a12, 0 0 calc(20 * var(--p)) calc(8 * var(--p)) #ff5a1f; } 50% { box-shadow: none; } }
-.won { border-radius: 50%; animation: won .4s ease-in-out infinite alternate; }
-@keyframes won { from { box-shadow: 0 0 calc(4 * var(--p)) #ffd76a; } to { box-shadow: 0 0 calc(16 * var(--p)) calc(5 * var(--p)) #ffe95c; } }
+@keyframes hurry { 0% { box-shadow: 0 0 calc(3 * var(--p)) calc(2 * var(--p)) #ffe600; } 50% { box-shadow: none; } }
+/* The winning number: its whole circle lights up, with nothing outside it. */
+.won { border-radius: 50%; background: #ffe60080; animation: blink .7s steps(1) infinite; pointer-events: none; }
 
 @media (prefers-reduced-motion: reduce) {
   *, ::before, ::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }

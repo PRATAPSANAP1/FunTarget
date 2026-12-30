@@ -40,6 +40,8 @@ test('a full round: two players, one result, bet, cancel, take', async ({ browse
   for (let n = 0; n < 10; n++) await a.getByRole('button', { name: new RegExp(`^Number ${n},`) }).click();
   await expect.poll(() => score(a)).toBe(49_000);
   await a.getByRole('button', { name: 'Bet Ok' }).click();
+  await expect(a.getByRole('button', { name: 'Bet Ok' })).toHaveClass(/flash/);
+  await expect(a.getByRole('button', { name: 'Bet Ok' })).not.toHaveClass(/flash/); // it stops by itself
   await expect(status(a)).toHaveText('Your Bet Has Been Accepted.');
 
   await expect(a.getByRole('button', { name: /^Number 1,/ })).toBeDisabled({ timeout: 40_000 });
@@ -53,9 +55,9 @@ test('a full round: two players, one result, bet, cancel, take', async ({ browse
   const number = (await a.getByLabel(/^Last ten/).getByRole('listitem').last().textContent())!;
   await expect(status(b)).toHaveText(`Number ${number}`);
   const take = a.getByRole('button', { name: 'Take' });
-  await expect(take).toHaveCSS('animation-name', 'take'); // blinking
+  await expect(take).toHaveClass(/blink/); // blinking
   await take.click();
-  await expect(take).toHaveCSS('animation-name', 'none');
+  await expect(take).not.toHaveClass(/blink/);
   await expect.poll(() => score(a)).toBe(49_000 + reward);
   await expect.poll(() => score(b)).toBe(50_000);
 
@@ -229,7 +231,7 @@ test('after a loss: Game Over, Prev Bet blinks until an amount is picked, and re
 
   // Pressed as soon as the wheel stops: the same bet is placed when betting opens.
   await expect(status(page)).toHaveText(/^Game Over\. Press PrevBetOK Button or Make Bet/, { timeout: 30_000 });
-  await expect(prev).toHaveCSS('animation-name', 'take');
+  await expect(prev).toHaveClass(/blink/);
   await prev.click();
   await expect(status(page)).toHaveText('Your previous bet will be placed when betting opens.');
   await expect(seven).toHaveAccessibleName(/ 5 on it/, { timeout: 15_000 });
@@ -241,10 +243,10 @@ test('after a loss: Game Over, Prev Bet blinks until an amount is picked, and re
   await expect(status(page)).toHaveText(/^Game Over/, { timeout: 30_000 });
   await expect(seven).toBeEnabled({ timeout: 15_000 });
   await expect(status(page)).toHaveText('Game Over. Press PrevBetOK Button or Make Bet');
-  await expect(prev).toHaveCSS('animation-name', 'take');
+  await expect(prev).toHaveClass(/blink/);
   await page.getByRole('radio', { name: '10 coin chip', exact: true }).click();
   await expect(status(page)).toHaveText('You can either make Bet or Press BETOK Button');
-  await expect(page.getByRole('button', { name: 'Bet Ok' })).toHaveCSS('animation-name', 'none');
+  await expect(page.getByRole('button', { name: 'Bet Ok' })).not.toHaveClass(/blink/);
   await api('PATCH', `/admin/rooms/${room.id}`, { status: 'CLOSED' }, accessToken);
 });
 

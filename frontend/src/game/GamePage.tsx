@@ -110,6 +110,7 @@ function Table() {
   const [picking, setPicking] = useState(false);
   const notice = useNotice();
   const [chosen, setChosen] = useState(false); // a chip was picked since the wheel last stopped
+  const [flash, setFlash] = useState(false); // Bet Ok was just pressed
   const [repeating, setRepeating] = useState(false); // Prev Bet was pressed before betting opened
 
   const open = round?.status === 'BETTING_OPEN';
@@ -243,7 +244,7 @@ function Table() {
       </div>
 
       <button
-        className={`hit at ${g.pendingReward ? 'take' : ''}`}
+        className={`hit at ${g.pendingReward ? 'blink' : ''}`}
         style={at(0, 386, 108, 34)}
         aria-label="Take"
         disabled={!g.pendingReward || !online}
@@ -256,14 +257,17 @@ function Table() {
       <button className={`hit at ${picking ? 'lit' : ''}`} style={at(645, 396, 146, 34)} aria-label="Cancel Specific Bet" aria-pressed={picking} disabled={!canCancel} onClick={() => setPicking(!picking)} />
       {ready && <img className="at pointer-events-none max-w-none" style={at(851, 391, 109, 27)} src={betOkArt} alt="" draggable={false} />}
       <button
-        className={`hit at ${gameOver ? 'take' : ''}`}
+        className={`hit at right ${gameOver ? 'blink' : flash ? 'flash' : ''}`}
         style={at(854, 386, 106, 34)}
+        onAnimationEnd={() => setFlash(false)}
         aria-label={ready ? 'Bet Ok' : 'Prev Bet'}
         disabled={!online || repeating || !(open || (stopped && !ready))}
         onClick={() => {
           clickSound();
-          if (ready) void betOk();
-          else if (open) repeatBet();
+          if (ready) {
+            setFlash(true);
+            void betOk();
+          } else if (open) repeatBet();
           else setRepeating(true);
         }}
       />

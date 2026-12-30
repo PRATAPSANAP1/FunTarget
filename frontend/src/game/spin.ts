@@ -56,8 +56,7 @@ export class WheelMotion {
       this.from = this.angle % 360;
     }
     const duration = spin.endsAt - spin.startsAt;
-    // Kept under half a number per screen frame: any faster and the eye sees the wheel turn backwards.
-    const turns = reducedMotion ? 0 : Math.max(2, Math.round(duration / 667));
+    const turns = reducedMotion ? 0 : Math.max(2, Math.round(duration / 333));
     return (this.angle = wheelAngle(this.from, spin.finalAngle, turns, (now - spin.startsAt) / duration));
   }
 }
@@ -69,7 +68,7 @@ const BALL_CYCLE = BALL_FACES.length * 180;
 /** Angle that brings a picture to the front. */
 export const pictureAngle = (picture: number) => BALL_FACES.indexOf(picture) * 180;
 
-/** Degrees the centre ball has turned, from the picture it rests on to the one the server chose. */
+/** Where the centre ball is turned to, on its way from the picture it rests on to the one the server chose. The angle falls, so the pictures cross from left to right. */
 export class BallMotion {
   private from = 0;
   private key = '';
@@ -82,10 +81,14 @@ export class BallMotion {
       this.from = this.angle;
     }
     const duration = spin.endsAt - spin.startsAt;
-    const turns = reducedMotion ? 0 : Math.max(1, Math.round(duration / 2500));
-    const distance = turns * BALL_CYCLE + ((pictureAngle(spin.picture) - this.from + BALL_CYCLE) % BALL_CYCLE);
-    return (this.angle = (this.from + distance * spinProgress((now - spin.startsAt) / duration)) % BALL_CYCLE);
+    const turns = reducedMotion ? 0 : Math.max(1, Math.round(duration / 1333));
+    const distance = turns * BALL_CYCLE + ((this.from - pictureAngle(spin.picture) + BALL_CYCLE) % BALL_CYCLE);
+    const angle = this.from - distance * spinProgress((now - spin.startsAt) / duration);
+    return (this.angle = ((angle % BALL_CYCLE) + BALL_CYCLE) % BALL_CYCLE);
   }
 }
+
+/** How much of the blurred wheel to show at a speed in degrees per second. Above about 1000 a sharp wheel seems to turn backwards on a 60 Hz screen. */
+export const blurAt = (speed: number) => Math.min(0.8, Math.max(0, (speed - 400) / 700));
 
 export const prefersReducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;

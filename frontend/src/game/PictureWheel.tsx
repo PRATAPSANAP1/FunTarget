@@ -2,8 +2,9 @@ import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import ballArt from '../assets/ball.webp';
 import coinsArt from '../assets/coins.webp';
 import hubArt from '../assets/hub.webp';
+import blurArt from '../assets/wheel-blur.webp';
 import wheelArt from '../assets/wheel.webp';
-import { BALL_FACES, BallMotion, prefersReducedMotion, WheelMotion, type Spin } from './spin';
+import { BALL_FACES, BallMotion, blurAt, prefersReducedMotion, WheelMotion, type Spin } from './spin';
 
 const BALL = 440; // pixels across, in the picture and on the canvas
 
@@ -51,6 +52,7 @@ function ballPainter(canvas: HTMLCanvasElement, art: HTMLImageElement) {
 /** Inside the pictured rim: the numbered ring turning clockwise, and the centre ball turning sideways. In front, the coins and chest. */
 export function PictureWheel({ spin, resting, restingBall, now }: { spin: Spin | null; resting: number; restingBall: number; now: () => number }) {
   const rotor = useRef<HTMLDivElement>(null);
+  const blur = useRef<HTMLImageElement>(null);
   const ball = useRef<HTMLCanvasElement>(null);
   const paint = useRef<((angle: number) => void) | null>(null);
   const oval = useRef<HTMLDivElement>(null);
@@ -95,9 +97,14 @@ export function PictureWheel({ spin, resting, restingBall, now }: { spin: Spin |
     latest.current = spin;
     const reduced = prefersReducedMotion();
     let frame = 0;
+    let last: { time: number; angle: number } | null = null;
     const draw = () => {
       const time = now(); // read once, so the last frame is never drawn short of the end
-      rotor.current!.style.transform = `rotate(${-motion.current!.update(spin, time, reduced)}deg)`;
+      const angle = motion.current!.update(spin, time, reduced);
+      rotor.current!.style.transform = `rotate(${-angle}deg)`;
+      const speed = last && time > last.time ? (Math.abs(angle - last.angle) / (time - last.time)) * 1000 : 0;
+      blur.current!.style.opacity = String(blurAt(speed));
+      last = { time, angle };
       paintBall(time);
       if (spin && time < spin.endsAt) frame = requestAnimationFrame(draw);
     };
@@ -111,6 +118,7 @@ export function PictureWheel({ spin, resting, restingBall, now }: { spin: Spin |
           <div ref={rotor} className="rotor" data-testid="wheel">
             <img className="hub" src={hubArt} alt="" draggable={false} />
             <img src={wheelArt} alt="" draggable={false} />
+            <img ref={blur} src={blurArt} alt="" draggable={false} style={{ opacity: 0 }} />
           </div>
           <div className="ball3d">
             <canvas ref={ball} width={BALL} height={BALL} data-testid="ball" />

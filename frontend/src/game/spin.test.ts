@@ -29,7 +29,10 @@ describe('wheel motion', () => {
         const ball = new BallMotion(pictureAngle(from));
         const spin = { key: 'a', finalAngle: 0, picture, startsAt: 1000, endsAt: 9000 };
         expect(ball.update(spin, 1000)).toBe(pictureAngle(from));
-        ball.update(spin, 4100);
+        // A falling angle moves the pictures from left to right.
+        const step = (ball.update(spin, 4100) - ball.update(spin, 4110) + 900) % 900;
+        expect(step).toBeGreaterThan(0);
+        expect(step).toBeLessThan(90);
         expect(ball.update(spin, 9000)).toBeCloseTo(pictureAngle(picture), 6);
       }
   });
