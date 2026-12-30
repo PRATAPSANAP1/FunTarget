@@ -16,7 +16,7 @@ services:
     dockerfilePath: ./deploy/backend.Dockerfile
     dockerContext: .
     # The free plan has no pre-deploy step, so migrations and the (repeatable) seed run at start.
-    dockerCommand: sh -c "DATABASE_URL=${DATABASE_URL_UNPOOLED:-$DATABASE_URL} node ../node_modules/prisma/build/index.js migrate deploy && node dist/seed.js && exec node dist/index.js"
+    dockerCommand: sh -c "PRISMA_SCHEMA_DISABLE_ADVISORY_LOCK=1 DATABASE_URL=${DATABASE_URL_UNPOOLED:-$DATABASE_URL} node ../node_modules/prisma/build/index.js migrate deploy && node dist/seed.js && exec node dist/index.js"
     healthCheckPath: /readyz
     envVars:
       - { key: NODE_ENV, value: production }
