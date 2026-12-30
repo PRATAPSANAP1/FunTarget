@@ -80,12 +80,14 @@ test('the wheel turns and stops on the winning number', async ({ page }) => {
   const [ring, table] = [(await page.getByTestId('wheel').locator('..').boundingBox())!, (await page.locator('.table').boundingBox())!];
   expect(Math.abs(((ring.x + ring.width / 2 - table.x) / table.width) * 960 - 478.6)).toBeLessThan(1);
   expect(Math.abs(((ring.y + ring.height / 2 - table.y) / table.height) * 540 - 203.9)).toBeLessThan(1);
-  await expect(page.getByTestId('wheel').locator('img')).toHaveCount(2); // the numbered ring and the centre turn together
   const angle = () => page.getByTestId('wheel').evaluate((el) => Number(el.style.transform.match(/-?[\d.]+/)?.[0] ?? 0));
   await expect(status(page)).toHaveText('Wheel spinning', { timeout: 60_000 });
   const before = await angle();
   await page.waitForTimeout(1500);
   expect(Math.abs((await angle()) - before)).toBeGreaterThan(90);
+  // The centre adds the same turn again on top of the ring's.
+  const [ring2, hub] = await page.getByTestId('wheel').evaluate((el) => [el.style.transform, el.querySelector<HTMLElement>('.hub')!.style.transform]);
+  expect(hub).toBe(ring2);
   await expect(status(page)).toHaveText(/^Number \d$/, { timeout: 15_000 });
   await page.waitForTimeout(200);
   const number = Number((await status(page).textContent())!.match(/\d/)![0]);
