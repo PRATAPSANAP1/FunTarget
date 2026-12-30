@@ -21,6 +21,8 @@ interface GameStore {
   /** Declared but not yet credited to the wallet. */
   pendingReward: RoomState['pendingReward'];
   lastOutcome: { roundId: string; winningNumber: number; totalBet: number; reward: number } | null;
+  /** The player bet in the round before this one and won nothing. */
+  lostLast: boolean;
   bets: Bet[];
   /** Chips on the table that have not been sent to the server yet. */
   draft: Record<number, number>;
@@ -45,6 +47,7 @@ const initial: GameStore = {
   balance: 0,
   pendingReward: null,
   lastOutcome: null,
+  lostLast: false,
   bets: [],
   draft: {},
   previous: {},
@@ -169,6 +172,7 @@ export function enterRoom(roomId: string, accessCode?: string) {
     bets: [],
     draft: {},
     pendingReward: null,
+    lostLast: read().lastOutcome?.reward === 0,
     lastOutcome: null,
     chip: round.chips.includes(read().chip) ? read().chip : round.chips[0]!,
   }));
@@ -178,7 +182,7 @@ export function enterRoom(roomId: string, accessCode?: string) {
   });
   onRound('game:spin');
   onRound('game:result', (round) => ({
-    recent: [{ roundId: round.id, roundNumber: round.roundNumber, winningNumber: round.result!.winningNumber }, ...read().recent.filter((r) => r.roundId !== round.id)].slice(0, 10),
+    recent: [{ roundId: round.id, roundNumber: round.roundNumber, winningNumber: round.result!.winningNumber, picture: round.result!.picture }, ...read().recent.filter((r) => r.roundId !== round.id)].slice(0, 10),
   }));
   onRound('game:round-completed', () => ({ pendingReward: null }));
 
@@ -279,6 +283,13 @@ async function submitDraft() {
 
 /** Sends the chips on the table. The table calls this by itself shortly after the last tap. */
 export const placeBet = () => act(submitDraft);
+
+/** The Bet Ok button: sends the chips now and says whether the server took them. */
+export const betOk = () =>
+  act(async () => {
+    await submitDraft();
+    notify('info', sum(confirmedByNumber(read().bets)) ? 'Your Bet Has Been Accepted.' : 'Tap a number to bet on it.');
+  });
 
 /** Clears chips for one number, or all of them, and refunds whatever was already confirmed. */
 export const cancelBet = (number?: number) =>

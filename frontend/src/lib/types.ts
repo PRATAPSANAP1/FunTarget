@@ -13,12 +13,14 @@ export interface Round {
   maxBetPerRound: number;
   maxBetPerNumber: number;
   minPlayers: number;
+  bonusChance: number;
+  timings: { bettingMs: number; lockMs: number; spinMs: number; resultMs: number };
   bettingOpensAt: number | null;
   bettingClosesAt: number | null;
   spinStartsAt: number | null;
   spinEndsAt: number | null;
   completesAt: number | null;
-  result: { winningNumber: number; finalAngle: number; chosenByAdmin: boolean } | null;
+  result: { winningNumber: number; finalAngle: number; chosenByAdmin: boolean; picture: number | null; pictureByAdmin: boolean } | null;
   revealedSeed: string | null;
 }
 
@@ -26,6 +28,7 @@ export interface RecentResult {
   roundId: string;
   roundNumber: number;
   winningNumber: number;
+  picture: number | null;
 }
 
 export interface Bet {

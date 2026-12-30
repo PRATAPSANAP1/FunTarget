@@ -2,7 +2,7 @@ import type { GameResult, GameRound } from '@prisma/client';
 import { prisma } from '../lib/db.js';
 import { notFound } from '../lib/errors.js';
 import { roundBets } from './bets.js';
-import { numberLimit, WHEEL_ORDER, type GameConfig } from './rules.js';
+import { bonusChance, numberLimit, WHEEL_ORDER, type GameConfig } from './rules.js';
 
 const ms = (d: Date | null) => d?.getTime() ?? null;
 
@@ -22,13 +22,16 @@ export function publicRound(round: RoundWithResult) {
     maxBetPerRound: cfg.maxBetPerRound,
     maxBetPerNumber: numberLimit(cfg),
     minPlayers: cfg.minPlayers,
+    bonusChance: bonusChance(cfg),
+    /** Lengths of the phases, so the table can count down to the next spin at any moment. */
+    timings: { bettingMs: cfg.bettingMs, lockMs: cfg.lockMs, spinMs: cfg.spinMs, resultMs: cfg.resultMs },
     bettingOpensAt: ms(round.bettingOpensAt),
     bettingClosesAt: ms(round.bettingClosesAt),
     spinStartsAt: ms(round.spinStartsAt),
     spinEndsAt: ms(round.spinEndsAt),
     completesAt: ms(round.completesAt),
     // The result row does not exist until betting has closed.
-    result: round.result ? { winningNumber: round.result.winningNumber, finalAngle: round.result.finalAngle, chosenByAdmin: round.result.chosenByAdmin } : null,
+    result: round.result ? { winningNumber: round.result.winningNumber, finalAngle: round.result.finalAngle, chosenByAdmin: round.result.chosenByAdmin, picture: round.result.picture, pictureByAdmin: round.result.pictureByAdmin } : null,
     revealedSeed: round.result?.revealedSeed ?? null,
   };
 }
@@ -40,9 +43,9 @@ export async function recentResults(roomId: string, take = 10) {
     where: { roomId, status: { in: ['RESULT_DECLARED', 'COMPLETED'] } },
     orderBy: { roundNumber: 'desc' },
     take,
-    select: { id: true, roundNumber: true, result: { select: { winningNumber: true } } },
+    select: { id: true, roundNumber: true, result: { select: { winningNumber: true, picture: true } } },
   });
-  return rows.map((r) => ({ roundId: r.id, roundNumber: r.roundNumber, winningNumber: r.result!.winningNumber }));
+  return rows.map((r) => ({ roundId: r.id, roundNumber: r.roundNumber, winningNumber: r.result!.winningNumber, picture: r.result!.picture }));
 }
 
 export const latestRound = (roomId: string) =>

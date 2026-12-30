@@ -6,6 +6,7 @@ import { createPlayer } from '../src/modules/auth.js';
 import { signAccessToken } from '../src/modules/tokens.js';
 import { seedReferenceData } from '../src/seed-data.js';
 import { INITIAL_GAME_CONFIG, type GameConfig } from '../src/game/rules.js';
+import { STARTING_BALANCE_KEY } from '../src/game/settings.js';
 import { commit, createSeed, encryptSeed } from '../src/game/fairness.js';
 
 export async function resetData() {
@@ -13,6 +14,7 @@ export async function resetData() {
   // TRUNCATE skips the append-only row triggers.
   await prisma.$executeRaw`TRUNCATE users, game_rooms, audit_logs, system_settings, achievements, admin_roles CASCADE`;
   await seedReferenceData();
+  await prisma.systemSetting.update({ where: { key: STARTING_BALANCE_KEY }, data: { value: 10_000 } }); // round numbers for the tests
   await prisma.gameRoom.updateMany({ data: { status: 'CLOSED' } });
 }
 
@@ -31,7 +33,7 @@ export async function admin(role = 'SUPER_ADMIN') {
   return p;
 }
 
-export const FAST: Partial<GameConfig> = { bettingMs: 1500, lockMs: 200, spinMs: 500, resultMs: 600 };
+export const FAST: Partial<GameConfig> = { bettingMs: 1500, lockMs: 200, spinMs: 500, resultMs: 600, bonusChance: 0 };
 
 export const makeRoom = (config: Partial<GameConfig> = FAST, extra: object = {}) =>
   prisma.gameRoom.create({ data: { name: `Room ${randomUUID().slice(0, 8)}`, category: 'STANDARD', config, ...extra } });

@@ -2,7 +2,7 @@ import { CircleAlert, CircleCheck } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { get, patch, post, request } from '../lib/api';
-import { coins, short, useLoad, when } from '../lib/format';
+import { coins, PICTURES, short, useLoad, when } from '../lib/format';
 import { useSession } from '../lib/session';
 import type { Page, RoomCategory, RoomStatus, Round } from '../lib/types';
 import { signed, TX_NAMES } from '../pages/Dashboard';
@@ -12,7 +12,7 @@ import { Wrap } from '../ui/Shell';
 import { leaveFullScreen } from '../ui/Stage';
 import { Control } from './Control';
 
-interface GameConfig { bettingMs: number; lockMs: number; spinMs: number; resultMs: number; minPlayers: number; chips: number[]; multipliers: number[]; maxBetPerRound: number; maxBetPerNumber: number }
+interface GameConfig { bettingMs: number; lockMs: number; spinMs: number; resultMs: number; minPlayers: number; chips: number[]; multipliers: number[]; maxBetPerRound: number; maxBetPerNumber: number; bonusChance: number }
 interface AdminUser { id: string; email: string; username: string; status: 'ACTIVE' | 'SUSPENDED'; createdAt: string; lastSeenAt: string | null; balance: number; adminRole: string | null }
 interface AdminRoom { id: string; name: string; description: string; category: RoomCategory; status: RoomStatus; capacity: number; accessCode: string | null; config: Partial<GameConfig>; seatsTaken: number; activePlayers: number; round: Round | null }
 interface Tx { id: string; type: string; amount: number; balanceAfter: number; reference: string; note: string | null; createdAt: string; user?: { username: string } }
@@ -34,6 +34,7 @@ function ConfigFields({ value, optional }: { value: Partial<GameConfig>; optiona
         <Field label="Players needed to start" name="minPlayers" type="number" min="1" required={!optional} defaultValue={value.minPlayers ?? ''} />
         <Field label="Coin limit per round" name="maxBetPerRound" type="number" min="1" required={!optional} defaultValue={value.maxBetPerRound ?? ''} />
         <Field label="Coin limit per number" name="maxBetPerNumber" type="number" min="1" required={!optional} defaultValue={value.maxBetPerNumber ?? ''} />
+        <Field label="Double Bonus chance (%)" name="bonusChance" type="number" step="1" min="0" max="100" required={!optional} defaultValue={value.bonusChance ?? ''} />
       </div>
       <Field label="Chip values" name="chips" required={!optional} defaultValue={value.chips?.join(', ') ?? ''} hint="Up to 12, separated by commas." />
       <Field label="Reward multipliers for 0 to 9" name="multipliers" required={!optional} defaultValue={value.multipliers?.join(', ') ?? ''} hint="Ten values, or one value for every number. The reward includes the original bet." />
@@ -47,7 +48,7 @@ function readConfig(d: FormData): Partial<GameConfig> {
   const out: Partial<GameConfig> = {};
   const text = (k: string) => String(d.get(k) ?? '').trim();
   for (const [k] of TIMES) if (text(k)) out[k] = Math.round(Number(text(k)) * 1000);
-  for (const k of ['minPlayers', 'maxBetPerRound', 'maxBetPerNumber'] as const) if (text(k)) out[k] = Number(text(k));
+  for (const k of ['minPlayers', 'maxBetPerRound', 'maxBetPerNumber', 'bonusChance'] as const) if (text(k)) out[k] = Number(text(k));
   if (text('chips')) out.chips = list(text('chips'));
   if (text('multipliers')) {
     const m = list(text('multipliers'));
@@ -94,11 +95,31 @@ function Overview() {
   );
 }
 
+function CoinForm({ id, label, sign, onDone }: { id: string; label: string; sign: 1 | -1; onDone: () => Promise<unknown> }) {
+  // Kept until the server has answered, so pressing again after an error cannot change the wallet twice.
+  const [key, setKey] = useState(() => crypto.randomUUID());
+  return (
+    <ActionForm
+      submit={label}
+      buttonClass={sign < 0 ? 'btn-red' : undefined}
+      className="grid gap-3"
+      onSubmit={async (d) => {
+        const amount = Number(d.get('amount'));
+        await post(`/admin/users/${id}/coins`, { amount: sign * amount, idempotencyKey: key });
+        setKey(crypto.randomUUID());
+        await onDone();
+        return `${coins(amount)} coins ${sign > 0 ? 'added' : 'deducted'}.`;
+      }}
+    >
+      <Field label={`${label} (amount)`} name="amount" type="number" step="1" min="1" required />
+    </ActionForm>
+  );
+}
+
 function PlayerModal({ id, onClose, onChanged }: { id: string; onClose: () => void; onChanged: () => void }) {
   const user = useLoad(() => get<{ id: string; email: string; username: string; status: string; createdAt: string; profile: { displayName: string; bio: string }; wallet: { balance: number }; statistics: { roundsPlayed: number; wins: number; losses: number; totalBet: number; totalReward: number }; memberships: { room: { name: string } }[] }>(`/admin/users/${id}`), [id]);
   const [page, setPage] = useState(1);
   const tx = useLoad(() => request<Page<Tx>>('GET', `/admin/users/${id}/transactions`, { query: { page, pageSize: 8 } }), [id, page]);
-  const [key, setKey] = useState(() => crypto.randomUUID());
   const refresh = () => Promise.all([user.reload(), tx.reload(), onChanged()]);
   return (
     <Modal title="Player" onClose={onClose}>
@@ -113,19 +134,10 @@ function PlayerModal({ id, onClose, onChanged }: { id: string; onClose: () => vo
               </p>
             </div>
             {can('wallet.grant') && (
-              <ActionForm
-                submit="Apply coins"
-                className="grid gap-3"
-                onSubmit={async (d) => {
-                  await post(`/admin/users/${id}/coins`, { amount: Number(d.get('amount')), reason: String(d.get('reason')), idempotencyKey: key });
-                  setKey(crypto.randomUUID());
-                  await refresh();
-                  return 'Wallet updated and recorded in the audit log.';
-                }}
-              >
-                <Field label="Test coins to add" name="amount" type="number" step="1" required hint="Use a minus sign to remove coins." />
-                <Field label="Reason" name="reason" required minLength={3} maxLength={300} />
-              </ActionForm>
+              <div className="grid items-start gap-3 sm:grid-cols-2">
+                <CoinForm id={id} label="Add coins" sign={1} onDone={refresh} />
+                <CoinForm id={id} label="Deduct coins" sign={-1} onDone={refresh} />
+              </div>
             )}
             {can('users.write') && id !== useSession.getState().me?.id && (
               <ActionForm
@@ -306,7 +318,7 @@ function Rounds() {
   const state = useLoad(() => request<Page<Round & { roomName: string; createdAt: string; bets: number; totalBet: number; totalReward: number }>>('GET', '/admin/games', { query: { page } }), [page], 5000);
   return (
     <div className="panel p-3">
-      <p className="px-3 pb-2 text-sm text-mute">A finished result cannot be changed. An administrator can choose a number only before the wheel spins, and it is marked here.</p>
+      <p className="px-3 pb-2 text-sm text-mute">A finished result cannot be changed. An administrator can choose a number or picture only before the wheel spins, and it is marked here.</p>
       <Loaded state={state}>
         {({ data, meta }) => (
           <>
@@ -319,6 +331,7 @@ function Rounds() {
                 { head: 'Round', right: true, cell: (r) => r.roundNumber },
                 { head: 'Stage', cell: (r) => r.status.replaceAll('_', ' ').toLowerCase() },
                 { head: 'Number', cell: (r) => (r.result ? <span className="flex items-center gap-2"><Ball n={r.result.winningNumber} />{r.result.chosenByAdmin && 'Admin'}</span> : '-') },
+                { head: 'Picture', cell: (r) => (r.result?.picture ? `${PICTURES[r.result.picture - 1]}${r.result.pictureByAdmin ? ', Admin' : ''}` : '-') },
                 { head: 'Bets', right: true, cell: (r) => coins(r.bets) },
                 { head: 'Coins bet', right: true, cell: (r) => coins(r.totalBet) },
                 { head: 'Rewards', right: true, cell: (r) => coins(r.totalReward) },
@@ -447,7 +460,7 @@ function SettingsTab() {
   );
 }
 
-const tabs = [['control', 'Number control'], ['overview', 'Overview'], ['players', 'Players'], ['rooms', 'Rooms'], ['rounds', 'Rounds'], ['wallet', 'Transactions'], ['reports', 'Reports'], ['logs', 'Logs'], ['settings', 'Settings']] as const;
+const tabs = [['control', 'Game control'], ['overview', 'Overview'], ['players', 'Players'], ['rooms', 'Rooms'], ['rounds', 'Rounds'], ['wallet', 'Transactions'], ['reports', 'Reports'], ['logs', 'Logs'], ['settings', 'Settings']] as const;
 type Tab = (typeof tabs)[number][0];
 const views: Record<Tab, () => React.ReactNode> = { control: Control, overview: Overview, players: Players, rooms: Rooms, rounds: Rounds, wallet: WalletAudit, reports: Reports, logs: Logs, settings: SettingsTab };
 

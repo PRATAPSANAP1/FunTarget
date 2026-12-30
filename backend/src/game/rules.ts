@@ -34,6 +34,8 @@ export const gameConfigSchema = z.object({
   maxBetPerRound: z.number().int().min(1).max(1_000_000_000),
   /** Most coins one player may have on one number in a round. */
   maxBetPerNumber: z.number().int().min(1).max(1_000_000_000),
+  /** Percent of random rounds in which the ball stops on the double bonus picture. */
+  bonusChance: z.number().int().min(0).max(100),
 });
 
 export type GameConfig = z.infer<typeof gameConfigSchema>;
@@ -42,21 +44,33 @@ export const roomConfigSchema = gameConfigSchema.partial();
 
 /** First-boot values only. The live values are in system_settings and editable by admins. */
 export const INITIAL_GAME_CONFIG: GameConfig = {
-  bettingMs: 30_000,
-  lockMs: 2_000,
-  spinMs: 5_000,
-  resultMs: 5_000,
+  // One minute in all. The table's clock shows 0 when the wheel starts, 52 when it stops and 20 when betting closes.
+  bettingMs: 25_000,
+  lockMs: 20_000,
+  spinMs: 8_000,
+  resultMs: 7_000, // the winner's Take button blinks from 52 until betting opens on 45
   minPlayers: 1,
   chips: [1, 5, 10, 50, 100, 500, 1000, 5000],
   multipliers: Array(10).fill(9),
   maxBetPerRound: 100_000,
   maxBetPerNumber: 5_000,
+  bonusChance: 10,
 };
 
 /** Rounds and settings saved before the per-number limit existed do not have one. */
 export const numberLimit = (cfg: Partial<GameConfig>) => cfg.maxBetPerNumber ?? INITIAL_GAME_CONFIG.maxBetPerNumber;
 
-export const INITIAL_STARTING_BALANCE = 10_000;
+/** Rounds and settings saved before the pictures counted do not have a chance. */
+export const bonusChance = (cfg: Partial<GameConfig>) => cfg.bonusChance ?? INITIAL_GAME_CONFIG.bonusChance;
+
+/** The centre ball's pictures: 1 coins, 2 wooden chest, 3 double bonus, 4 silver chest. */
+export const BONUS_PICTURE = 3;
+const BONUS_FACTOR = 2;
+
+/** What each number pays when the ball stops on this picture. */
+export const payoutFor = (multipliers: number[], picture: number | null) => (picture === BONUS_PICTURE ? multipliers.map((m) => m * BONUS_FACTOR) : multipliers);
+
+export const INITIAL_STARTING_BALANCE = 50_000;
 
 /** Whole-coin reward, rounded down. Works in hundredths so 1.1 * 10 is exactly 11. */
 export function rewardFor(amount: bigint, multiplierValue: number): bigint {

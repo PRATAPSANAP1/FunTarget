@@ -7,7 +7,7 @@ export const STARTING_BALANCE_KEY = 'players.startingBalance';
 
 export async function getGameDefaults(): Promise<GameConfig> {
   const row = await prisma.systemSetting.findUnique({ where: { key: GAME_DEFAULTS_KEY } });
-  return row ? gameConfigSchema.parse({ maxBetPerNumber: INITIAL_GAME_CONFIG.maxBetPerNumber, ...(row.value as object) }) : INITIAL_GAME_CONFIG;
+  return row ? gameConfigSchema.parse({ maxBetPerNumber: INITIAL_GAME_CONFIG.maxBetPerNumber, bonusChance: INITIAL_GAME_CONFIG.bonusChance, ...(row.value as object) }) : INITIAL_GAME_CONFIG;
 }
 
 export async function getStartingBalance(): Promise<number> {

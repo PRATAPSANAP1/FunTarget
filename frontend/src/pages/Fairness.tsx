@@ -2,7 +2,7 @@ import { ShieldAlert, ShieldCheck } from 'lucide-react';
 import { useNavigate, useParams } from 'react-router';
 import { getPublic } from '../lib/api';
 import { verifyRound } from '../lib/fairness';
-import { useLoad } from '../lib/format';
+import { PICTURES, useLoad } from '../lib/format';
 import type { Round } from '../lib/types';
 import { ActionForm, Ball, Field, Loaded } from '../ui/kit';
 import { Wrap } from '../ui/Shell';
@@ -18,7 +18,7 @@ function Proof({ roundId }: { roundId: string }) {
   const state = useLoad(
     async () => {
       const round = await getPublic<Round & { roomName: string }>(`/game/rounds/${roundId}`);
-      return { round, check: round.revealedSeed ? await verifyRound(round.id, round.revealedSeed, round.commitment) : null };
+      return { round, check: round.revealedSeed ? await verifyRound(round.id, round.revealedSeed, round.commitment, round.bonusChance) : null };
     },
     [roundId],
     5000,
@@ -27,7 +27,9 @@ function Proof({ roundId }: { roundId: string }) {
     <Loaded state={state}>
       {({ round, check }) => {
         const chosen = round.result?.chosenByAdmin;
-        const valid = check?.commitmentMatches && check.number === round.result?.winningNumber;
+        // Rounds from before the pictures counted have none to check.
+        const pictureIsRandom = round.result?.picture != null && !round.result.pictureByAdmin;
+        const valid = check?.commitmentMatches && check.number === round.result?.winningNumber && (!pictureIsRandom || check.picture === round.result?.picture);
         return (
           <section className="panel grid gap-5 p-6">
             <h2 className="flex items-center gap-3 text-3xl">
@@ -43,6 +45,11 @@ function Proof({ roundId }: { roundId: string }) {
               </p>
             ) : (
               <p className="text-lg">This round is still running. The seed is revealed when it finishes, and this page will check it.</p>
+            )}
+            {round.result?.picture != null && round.status !== 'SPINNING' && (
+              <p>
+                Picture: {PICTURES[round.result.picture - 1]}. {round.result.pictureByAdmin ? 'An administrator chose it, so it was not random.' : `Random, with a ${round.bonusChance}% chance of the double bonus.`}
+              </p>
             )}
             <dl className="grid gap-4">
               <Code label="Round ID">{round.id}</Code>
@@ -63,7 +70,7 @@ export function Fairness() {
     <Wrap className="grid max-w-[860px] gap-8">
       <div>
         <h1 className="text-5xl">Check any result</h1>
-        <p className="mt-3 text-lg">Random numbers are fixed before anyone can bet, and you can prove it afterwards. An administrator can instead choose the number of a round before the wheel spins. Those rounds are marked.</p>
+        <p className="mt-3 text-lg">Random numbers are fixed before anyone can bet, and you can prove it afterwards. An administrator can instead choose the number or the centre picture of a round before the wheel spins. Those rounds are marked.</p>
       </div>
       <ActionForm className="flex flex-wrap items-end gap-3 [&>div]:min-w-[240px] [&>div]:flex-1" submit="Check round" onSubmit={async (d) => navigate(`/fairness/${String(d.get('id')).trim()}`)}>
         <Field key={roundId} label="Round ID" name="id" defaultValue={roundId} required placeholder="Copy it from your game history" />
@@ -73,13 +80,16 @@ export function Fairness() {
         <h2 className="text-3xl">How it works</h2>
         <ol className="mt-4 grid list-decimal gap-3 pl-5 text-mute marker:text-bright">
           <li>Before betting opens, the server draws a random secret seed and publishes its SHA-256 fingerprint. That is the seal.</li>
-          <li>Unless an administrator chooses the number, it is calculated from the seed and the round ID only.</li>
+          <li>Unless an administrator chooses them, the number and the picture are calculated from the seed and the round ID, using the room's double bonus chance.</li>
           <li>When the round ends, the seed is revealed. A different seed would not match the seal, so a random result cannot have been changed.</li>
         </ol>
         <pre className="mt-5 overflow-x-auto rounded-lg bg-coal p-4 text-sm">
           {`seal   = SHA256(seed + ":" + roundId)
 value  = first 4 bytes of HMAC_SHA256(key = seed, roundId + ":" + n)   n = 0, 1, 2...
-number = value mod 10     (values of 4294967290 or more are skipped, using the next n)`}
+number = value mod 10     (values of 4294967290 or more are skipped, using the next n)
+
+percent = first 4 bytes of HMAC_SHA256(key = seed, roundId + ":picture") / 2^32 * 100
+picture = double bonus if percent < chance, otherwise the rest split equally: coins, wooden chest, silver chest`}
         </pre>
       </section>
     </Wrap>

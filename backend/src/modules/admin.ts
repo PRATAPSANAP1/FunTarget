@@ -25,7 +25,7 @@ const newAccessCode = () => Array.from({ length: 6 }, () => ACCESS_CODE_ALPHABET
 const json = (v: unknown) => JSON.parse(JSON.stringify(v)) as Prisma.InputJsonValue;
 const actor = (req: Request) => ({ category: 'ADMIN' as const, actorId: req.userId, ip: req.ip });
 
-// A result or seed is never written here. An administrator can only choose the number of a round that has not spun yet.
+// A result or seed is never written here. An administrator can only choose the number and picture of a round that has not spun yet.
 export function adminRouter(io: Server) {
   const r = Router();
   r.use(requireAuth);
@@ -147,7 +147,7 @@ export function adminRouter(io: Server) {
     const body = z
       .object({
         amount: z.number().int().min(-1_000_000_000).max(1_000_000_000).refine((v) => v !== 0, 'Enter an amount.'),
-        reason: z.string().trim().min(3, 'Give a reason.').max(300),
+        reason: z.string().trim().max(300).optional(),
         idempotencyKey: z.string().min(8).max(100),
       })
       .parse(req.body);
@@ -268,6 +268,10 @@ export function adminRouter(io: Server) {
             closesInMs: round.status === 'BETTING_OPEN' ? Math.max(0, round.bettingClosesAt!.getTime() - now) : null,
             adminNumber: round.adminNumber,
             winningNumber: round.result?.winningNumber ?? null,
+            adminPicture: round.adminPicture,
+            picture: round.result?.picture ?? null,
+            bonusChance: publicRound(round).bonusChance,
+            multipliers: publicRound(round).multipliers,
             numbers: Array.from({ length: 10 }, (_, number) => {
               const p = picks.find((x) => x.roundId === round.id && x.number === number);
               return { number, players: p?.players ?? 0, coins: Number(p?.coins ?? 0) };
@@ -278,17 +282,21 @@ export function adminRouter(io: Server) {
     });
   });
 
-  /** Chooses the number for this one round, or gives it back to chance with null. */
+  /** Chooses the number, the centre picture or both for this one round. Null gives it back to chance; what is left out stays as it is. */
   r.patch('/control/:roundId', requirePermission('rounds.control'), async (req, res) => {
     const id = uuid.parse(req.params.roundId);
-    const { number } = z.object({ number: z.number().int().min(0).max(9).nullable() }).strict().parse(req.body);
+    const { number, picture } = z
+      .object({ number: z.number().int().min(0).max(9).nullable().optional(), picture: z.number().int().min(1).max(4).nullable().optional() })
+      .strict()
+      .refine((b) => b.number !== undefined || b.picture !== undefined, 'Choose a number or a picture.')
+      .parse(req.body);
     await transact(async (tx) => {
       // Conditional on the status, like every round change, so a choice can never land after the spin starts.
-      const { count } = await tx.gameRound.updateMany({ where: { id, status: { in: ['WAITING', 'BETTING_OPEN', 'BETTING_LOCKED'] } }, data: { adminNumber: number } });
+      const { count } = await tx.gameRound.updateMany({ where: { id, status: { in: ['WAITING', 'BETTING_OPEN', 'BETTING_LOCKED'] } }, data: { adminNumber: number, adminPicture: picture } });
       if (!count) throw conflict('ROUND_STARTED', 'The wheel is already spinning. Choose for the next round.');
-      await audit({ ...actor(req), action: 'round.number_chosen', targetType: 'round', targetId: id, details: { number } }, tx);
+      await audit({ ...actor(req), action: number === undefined ? 'round.picture_chosen' : 'round.number_chosen', targetType: 'round', targetId: id, details: { number, picture } }, tx);
     });
-    res.json({ data: { id, adminNumber: number } });
+    res.json({ data: { id, adminNumber: number, adminPicture: picture } });
   });
 
   // ---- Rounds (read only) ----

@@ -5,9 +5,9 @@ import { systemLog } from '../lib/audit.js';
 import { isUniqueViolation, prisma, transact } from '../lib/db.js';
 import { logger } from '../lib/logger.js';
 import { redis } from '../lib/redis.js';
-import { commit, createSeed, decryptSeed, deriveResult, encryptSeed } from './fairness.js';
+import { commit, createSeed, decryptSeed, derivePicture, deriveResult, encryptSeed } from './fairness.js';
 import { onlineInRoom, SEAT_TTL_MS, seatedInRoom } from './presence.js';
-import { finalAngleFor, type GameConfig } from './rules.js';
+import { bonusChance, finalAngleFor, payoutFor, type GameConfig } from './rules.js';
 import { creditOutstandingRewards, settleRound } from './settlement.js';
 import { resolveRoomConfig } from './settings.js';
 import { publicRound, type RoundWithResult } from './state.js';
@@ -25,6 +25,12 @@ export const userChannel = (userId: string) => `user:${userId}`;
 
 const cfgOf = (r: RoundWithResult) => r.config as unknown as GameConfig;
 const at = (msFromNow: number) => new Date(Date.now() + msFromNow);
+/** A phase is timed from the end of the one before, so database delays do not add up and the cycle keeps its length. After an interruption it starts from now. */
+const after = (previousEnd: Date | null, ms: number) => {
+  const now = Date.now();
+  const end = previousEnd?.getTime() ?? 0;
+  return new Date((now - end < 1_000 ? end : now) + ms);
+};
 
 /**
  * Drives the rounds of one room.
@@ -42,6 +48,7 @@ class RoomRunner {
   private leading = false;
   private lockCheckedAt = 0;
   private round: RoundWithResult | null = null;
+  private previousRoundEnd: Date | null = null;
   private lastTimerSecond = -1;
   private lastPlayers = '';
   private lastPlayersAt = 0;
@@ -192,7 +199,7 @@ class RoomRunner {
     // Config edited while idle: apply it now rather than one round late. Nobody can have bet yet.
     const config = await resolveRoomConfig(this.room);
     if (online.length < config.minPlayers) return this.emitTimer(round);
-    this.round = await this.advance(round, { status: 'BETTING_OPEN', config, bettingOpensAt: at(0), bettingClosesAt: at(config.bettingMs) });
+    this.round = await this.advance(round, { status: 'BETTING_OPEN', config, bettingOpensAt: after(this.previousRoundEnd, 0), bettingClosesAt: after(this.previousRoundEnd, config.bettingMs) });
     if (this.round) this.emit('game:round-start', this.round);
     return 0;
   }
@@ -200,7 +207,7 @@ class RoomRunner {
   private async lockBetting(round: RoundWithResult): Promise<number> {
     this.round = await transact(async (tx) => {
       // The UPDATE waits for bets holding a shared lock on the round, so nothing is half-placed.
-      const next = await this.advance(round, { status: 'BETTING_LOCKED', spinStartsAt: at(cfgOf(round).lockMs) }, tx);
+      const next = await this.advance(round, { status: 'BETTING_LOCKED', spinStartsAt: after(round.bettingClosesAt, cfgOf(round).lockMs) }, tx);
       if (next) await tx.bet.updateMany({ where: { roundId: round.id, status: 'PENDING' }, data: { status: 'CANCELLED' } });
       return next;
     });
@@ -210,13 +217,15 @@ class RoomRunner {
 
   private async spin(round: RoundWithResult): Promise<number> {
     this.round = await transact(async (tx) => {
-      const moved = await this.advance(round, { status: 'SPINNING', spinEndsAt: at(cfgOf(round).spinMs), spinStartsAt: at(0) }, tx);
+      const moved = await this.advance(round, { status: 'SPINNING', spinEndsAt: after(round.spinStartsAt, cfgOf(round).spinMs), spinStartsAt: after(round.spinStartsAt, 0) }, tx);
       if (!moved) return null;
       // Read from the row just updated: an administrator's choice either committed before this or was refused.
       const chosenByAdmin = moved.adminNumber !== null;
-      const winningNumber = moved.adminNumber ?? deriveResult(decryptSeed(round.encryptedSeed, round.id), round.id);
+      const seed = decryptSeed(round.encryptedSeed, round.id);
+      const winningNumber = moved.adminNumber ?? deriveResult(seed, round.id);
+      const picture = moved.adminPicture ?? derivePicture(seed, round.id, bonusChance(cfgOf(round)));
       const result = await tx.gameResult.create({
-        data: { roundId: round.id, winningNumber, finalAngle: finalAngleFor(winningNumber), chosenByAdmin },
+        data: { roundId: round.id, winningNumber, finalAngle: finalAngleFor(winningNumber), chosenByAdmin, picture, pictureByAdmin: moved.adminPicture !== null },
       });
       return { ...moved, result };
     });
@@ -225,10 +234,10 @@ class RoomRunner {
   }
 
   private async declare(round: RoundWithResult): Promise<number> {
-    const { winningNumber } = round.result!;
+    const { winningNumber, picture } = round.result!;
     const settled = await transact(async (tx) => {
-      const next = await this.advance(round, { status: 'RESULT_DECLARED', completesAt: at(cfgOf(round).resultMs) }, tx);
-      return next && { next, ...(await settleRound(tx, round.id, winningNumber, cfgOf(round).multipliers)) };
+      const next = await this.advance(round, { status: 'RESULT_DECLARED', completesAt: after(round.spinEndsAt, cfgOf(round).resultMs) }, tx);
+      return next && { next, ...(await settleRound(tx, round.id, winningNumber, payoutFor(cfgOf(round).multipliers, picture))) };
     });
     this.round = settled?.next ?? null;
     if (!settled) return 0;
@@ -259,6 +268,7 @@ class RoomRunner {
       return { round: { ...next, result }, credits };
     });
     this.round = null;
+    this.previousRoundEnd = round.completesAt;
     if (!done) return 0;
 
     for (const c of done.credits) {

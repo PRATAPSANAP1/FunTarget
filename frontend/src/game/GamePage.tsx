@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useMemo, useState, type CSSProperties, type MouseEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
+import betOkArt from '../assets/bet-ok.webp';
 import greenArt from '../assets/numbers-green.webp';
 import tableArt from '../assets/table.webp';
 import { coins } from '../lib/format';
@@ -8,12 +9,13 @@ import type { Round, RoundStatus } from '../lib/types';
 import { Loading } from '../ui/kit';
 import { goLandscape, leaveFullScreen, Stage } from '../ui/Stage';
 import { PictureWheel } from './PictureWheel';
-import type { Spin } from './spin';
-import { addChip, cancelBet, collect, confirmedByNumber, enterRoom, exitRoom, placeBet, repeatBet, serverNow, sum, useGame } from './store';
+import { clickSound, takeSound, tickSound, winSound } from './sound';
+import { pictureAngle, type Spin } from './spin';
+import { addChip, betOk, cancelBet, collect, confirmedByNumber, enterRoom, exitRoom, placeBet, repeatBet, serverNow, sum, useGame } from './store';
 
 const STATUS: Record<RoundStatus, string> = {
   WAITING: 'Waiting for players',
-  BETTING_OPEN: 'Place your chips. Admin may choose the number.',
+  BETTING_OPEN: 'Please Bet to Start Game.',
   BETTING_LOCKED: 'Betting closed',
   SPINNING: 'Wheel spinning',
   RESULT_DECLARED: 'Result',
@@ -38,25 +40,55 @@ const CHIPS = [
 const NUMBERS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 0];
 const padX = (i: number) => 63.3 + 92.55 * i;
 
-function deadline(r: Round | null) {
+const MIN_BET = 5;
+/** The time field flashes while the clock shows these seconds. */
+const HURRY = { from: 14, to: 10 };
+
+/** When the wheel starts next. The clock counts down to this through every phase, so it never stops or jumps. */
+function nextSpin(r: Round | null) {
   if (!r) return null;
-  return { WAITING: null, BETTING_OPEN: r.bettingClosesAt, BETTING_LOCKED: r.spinStartsAt, SPINNING: r.spinEndsAt, RESULT_DECLARED: r.completesAt, COMPLETED: null }[r.status];
+  const { bettingMs, lockMs, resultMs } = r.timings;
+  const [end, rest] = {
+    WAITING: [null, 0],
+    BETTING_OPEN: [r.bettingClosesAt, lockMs],
+    BETTING_LOCKED: [r.spinStartsAt, 0],
+    SPINNING: [r.spinEndsAt, resultMs + bettingMs + lockMs],
+    RESULT_DECLARED: [r.completesAt, bettingMs + lockMs],
+    COMPLETED: [r.completesAt, bettingMs + lockMs],
+  }[r.status] as [number | null, number];
+  return end === null ? null : end + rest;
 }
 
 function Countdown() {
-  const end = deadline(useGame((s) => s.round));
+  const round = useGame((s) => s.round);
+  const end = nextSpin(round);
+  const cycle = round ? Object.values(round.timings).reduce((a, b) => a + b, 0) / 1000 : 60;
   const [left, setLeft] = useState(0);
+  const shown = useRef(-1);
   useEffect(() => {
     if (end === null) return setLeft(0);
-    const tick = () => setLeft(Math.max(0, Math.ceil((end - serverNow()) / 1000)));
+    let t: ReturnType<typeof setTimeout>;
+    const tick = () => {
+      const ms = end - serverNow();
+      const seconds = Math.max(0, Math.ceil(ms / 1000));
+      const next = seconds >= cycle ? 0 : seconds; // the first second of a spin shows 0
+      if (next !== shown.current) {
+        shown.current = next;
+        setLeft(next);
+        tickSound();
+      }
+      if (ms > 0) t = setTimeout(tick, (ms % 1000) + 5); // just after the number changes
+    };
     tick();
-    const t = setInterval(tick, 200);
-    return () => clearInterval(t);
-  }, [end]);
+    return () => clearTimeout(t);
+  }, [end, cycle]);
   return (
-    <span className="at text font-led whitespace-pre [word-spacing:.35em]" style={at(28, 180, 165, 26, 18)} role="timer" aria-label={`${left} seconds left`}>
-      {Math.floor(left / 60)} : {String(left % 60).padStart(2, '0')}
-    </span>
+    <>
+      {left <= HURRY.from && left >= HURRY.to && <span className="hurry at" style={at(19, 172, 184, 42)} data-testid="hurry" />}
+      <span className="at text font-led whitespace-pre [word-spacing:.35em]" style={at(28, 180, 165, 26, 18)} role="timer" aria-label={`${left} seconds left`}>
+        {Math.floor(left / 60)} : {String(left % 60).padStart(2, '0')}
+      </span>
+    </>
   );
 }
 
@@ -77,6 +109,8 @@ function Table() {
   const navigate = useNavigate();
   const [picking, setPicking] = useState(false);
   const notice = useNotice();
+  const [chosen, setChosen] = useState(false); // a chip was picked since the wheel last stopped
+  const [repeating, setRepeating] = useState(false); // Prev Bet was pressed before betting opened
 
   const open = round?.status === 'BETTING_OPEN';
   const online = g.connection === 'online';
@@ -84,12 +118,26 @@ function Table() {
   const draftTotal = sum(draft);
   const total = sum(placed) + draftTotal;
   const winner = round?.status === 'RESULT_DECLARED' || round?.status === 'COMPLETED' ? (round.result?.winningNumber ?? null) : null;
-  const by = winner !== null && round?.result?.chosenByAdmin ? ' Chosen by admin.' : '';
+  const by = winner !== null && (round?.result?.chosenByAdmin || round?.result?.pictureByAdmin) ? ' Chosen by admin.' : '';
   const spin = useMemo<Spin | null>(
-    () => (round?.result && round.spinStartsAt && round.spinEndsAt ? { key: round.id, finalAngle: round.result.finalAngle, startsAt: round.spinStartsAt, endsAt: round.spinEndsAt } : null),
-    [round?.id, round?.result?.finalAngle, round?.spinStartsAt, round?.spinEndsAt], // eslint-disable-line react-hooks/exhaustive-deps
+    () => (round?.result && round.spinStartsAt && round.spinEndsAt ? { key: round.id, finalAngle: round.result.finalAngle, picture: round.result.picture ?? 4, startsAt: round.spinStartsAt, endsAt: round.spinEndsAt } : null),
+    [round?.id, round?.result?.finalAngle, round?.result?.picture, round?.spinStartsAt, round?.spinEndsAt], // eslint-disable-line react-hooks/exhaustive-deps
   );
   const outcome = g.lastOutcome?.roundId === round?.id ? g.lastOutcome : null;
+  const won = winner !== null && !!outcome && outcome.reward > 0;
+  useEffect(() => {
+    if (won) winSound();
+  }, [won]);
+  const lost = winner !== null && outcome?.reward === 0;
+  const stopped = winner !== null;
+  useEffect(() => {
+    if (stopped) setChosen(false);
+  }, [stopped]);
+  useEffect(() => {
+    if (!open || !repeating) return;
+    setRepeating(false);
+    repeatBet();
+  }, [open, repeating]);
   const reward = g.pendingReward?.amount ?? outcome?.reward ?? 0;
 
   useEffect(() => {
@@ -106,11 +154,12 @@ function Table() {
 
   const tap = useCallback(
     (n: number) => {
+      if (open) clickSound();
       if (!picking) return addChip(n);
       setPicking(false);
       void cancelBet(n);
     },
-    [picking],
+    [picking, open],
   );
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -122,22 +171,35 @@ function Table() {
     return () => removeEventListener('keydown', onKey);
   }, [tap]);
 
+  // The button says Prev Bet from the moment the wheel stops until a chip is picked or a bet is made, then Bet Ok.
+  const ready = chosen || (!stopped && total > 0);
+  // After a loss it also blinks, and the bar says Game Over.
+  const gameOver = !ready && !repeating && (lost || (open && g.lostLast));
+  const GAME_OVER = 'Game Over. Press PrevBetOK Button or Make Bet';
+  const CHOOSE = 'You can either make Bet or Press BETOK Button';
+  const prompt = (r: Round) => {
+    if (r.status === 'BETTING_OPEN') return ready ? CHOOSE : gameOver ? GAME_OVER : `${STATUS.BETTING_OPEN} Minimum Bet=${Math.max(MIN_BET, r.chips[0] ?? 0)}`;
+    if ((r.status === 'BETTING_LOCKED' || r.status === 'SPINNING') && total > 0) return 'Your Bet Has Been Accepted.';
+    return STATUS[r.status];
+  };
   const message = !online
     ? 'Reconnecting'
-    : notice
-      ? notice
-      : picking
+    : won
+      ? `Congratulations!!! You Win.${by}`
+      : lost
+        ? repeating
+          ? 'Your previous bet will be placed when betting opens.'
+          : `${ready ? CHOOSE : GAME_OVER}${by && `.${by}`}`
+      : notice
+        ? notice
+        : picking
         ? 'Tap a number to cancel it'
         : winner !== null
-          ? outcome && outcome.reward > 0
-            ? `Congratulations!!! You Win.${by}`
-            : outcome
-              ? `Number ${winner}. No win this time.${by}`
-              : `Number ${winner}${by && `.${by}`}`
+          ? `Number ${winner}${by && `.${by}`}`
           : round?.status === 'WAITING' && round.minPlayers > 1
             ? `Waiting for ${round.minPlayers} players`
             : round
-              ? STATUS[round.status]
+              ? prompt(round)
               : 'Room paused';
   const canCancel = open && online && total > 0;
   const leave = (e: MouseEvent) => {
@@ -148,11 +210,16 @@ function Table() {
       .then(() => useSession.getState().logout())
       .then(() => navigate('/login', { replace: true, state: null }));
   };
+  const pickChip = (chip: number) => {
+    clickSound();
+    useGame.setState({ chip });
+    setChosen(true);
+  };
   const score = g.balance - draftTotal;
 
   return (
     <div className="table art" style={{ backgroundImage: `url(${tableArt})` }}>
-      <PictureWheel key={g.room!.id} spin={spin} resting={(g.recent[0]?.winningNumber ?? 0) * 36} now={serverNow} />
+      <PictureWheel key={g.room!.id} spin={spin} resting={(g.recent[0]?.winningNumber ?? 0) * 36} restingBall={pictureAngle(g.recent[0]?.picture ?? 4)} now={serverNow} />
 
       <output className="at text fat" style={at(28, 64, 165, 23, 21)} aria-label={`Score ${coins(score)}`}>
         {score.toFixed(2)}
@@ -171,14 +238,35 @@ function Table() {
 
       <div role="radiogroup" aria-label="Chip value">
         {CHIPS.map(([v, x]) => (
-          <button key={v} role="radio" aria-checked={v === g.chip} aria-label={`${coins(v)} coin chip`} disabled={!round?.chips.includes(v)} onClick={() => useGame.setState({ chip: v })} className="coin at" style={at(x - 26, 266, 52, 31)} />
+          <button key={v} role="radio" aria-checked={v === g.chip} aria-label={`${coins(v)} coin chip`} disabled={!round?.chips.includes(v)} onClick={() => pickChip(v)} className="coin at" style={at(x - 26, 266, 52, 31)} />
         ))}
       </div>
 
-      <button className={`hit at ${g.pendingReward ? 'lit' : ''}`} style={at(0, 386, 108, 34)} aria-label="Take" disabled={!g.pendingReward || !online} onClick={() => void collect()} />
+      <button
+        className={`hit at ${g.pendingReward ? 'take' : ''}`}
+        style={at(0, 386, 108, 34)}
+        aria-label="Take"
+        disabled={!g.pendingReward || !online}
+        onClick={() => {
+          takeSound();
+          void collect();
+        }}
+      />
       <button className="hit at" style={at(172, 396, 144, 34)} aria-label="Cancel Bet" disabled={!canCancel} onClick={() => void cancelBet()} />
       <button className={`hit at ${picking ? 'lit' : ''}`} style={at(645, 396, 146, 34)} aria-label="Cancel Specific Bet" aria-pressed={picking} disabled={!canCancel} onClick={() => setPicking(!picking)} />
-      <button className="hit at" style={at(854, 386, 106, 34)} aria-label="Prev Bet" disabled={!open || !online} onClick={repeatBet} />
+      {ready && <img className="at pointer-events-none max-w-none" style={at(851, 391, 109, 27)} src={betOkArt} alt="" draggable={false} />}
+      <button
+        className={`hit at ${gameOver ? 'take' : ''}`}
+        style={at(854, 386, 106, 34)}
+        aria-label={ready ? 'Bet Ok' : 'Prev Bet'}
+        disabled={!online || repeating || !(open || (stopped && !ready))}
+        onClick={() => {
+          clickSound();
+          if (ready) void betOk();
+          else if (open) repeatBet();
+          else setRepeating(true);
+        }}
+      />
 
       <div role="group" aria-label="Numbers">
         {NUMBERS.map((n, i) => {

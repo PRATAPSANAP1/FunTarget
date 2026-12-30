@@ -11,11 +11,11 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:5173. The first run creates `backend/.env` with random local secrets, starts PostgreSQL (port 55432) and Redis (port 56379) from `.dev/`, migrates, and seeds three rooms. The admin logins are `ADMIN_EMAIL` / `ADMIN_PASSWORD` and `ADMIN_ACCOUNT` / `ADMIN_ACCOUNT_PASSWORD` in `backend/.env`.
+Open http://localhost:5173. The first run creates `backend/.env` with random local secrets, starts PostgreSQL (port 55432) and Redis (port 56379) from `.dev/`, migrates, and seeds one room, Gold Wheel. The admin logins are `ADMIN_EMAIL` / `ADMIN_PASSWORD` and `ADMIN_ACCOUNT` / `ADMIN_ACCOUNT_PASSWORD` in `backend/.env`.
 
 PostgreSQL comes from the `embedded-postgres` package. Redis must be available as `redis-server` on the PATH, through `REDIS_SERVER=/path/to/redis-server`, or on Windows unpacked in `.dev/redis/` ([redis-windows 8.12.2, msys2 build](https://github.com/redis-windows/redis-windows/releases/tag/8.12.2)). If `npm install` on Windows says `'node' is not recognized`, your PATH is too long for cmd: run it from a shell with a shorter PATH.
 
-The site opens on the logo, then login (username or email), then straight to a table. These screens are always landscape. Chips are placed automatically half a second after the last tap; the table has no Place Bet button. The marketing page is at `/home` and sign-up at `/register`; the login screen links to neither. Its CLOSE button leaves the site (`OUTSIDE` in `pages/Entry.tsx`).
+The site opens on the logo, then login (username or email), then straight to a table. These screens are always landscape. Chips are placed automatically half a second after the last tap; Bet Ok sends them at once. Betting closes when the clock shows 20. The centre ball stops on one of four pictures: Double Bonus pays 18 for each coin on the winning number, the others 9. An admin can choose the number and the picture, or leave them random (10% Double Bonus, changed under Settings). The marketing page is at `/home` and sign-up at `/register`; the login screen links to neither. Its CLOSE button leaves the site (`OUTSIDE` in `pages/Entry.tsx`).
 
 ## Commands
 

@@ -209,6 +209,8 @@ model GameRound {
   encryptedSeed   String              @map("encrypted_seed")
   /// Number chosen by an administrator before the spin. Null means the seed decides.
   adminNumber     Int?                @map("admin_number")
+  /// Centre picture (1-4) chosen by an administrator before the spin. Null means the seed decides.
+  adminPicture    Int?                @map("admin_picture")
   bettingOpensAt  DateTime?           @map("betting_opens_at") @db.Timestamptz(3)
   bettingClosesAt DateTime?           @map("betting_closes_at") @db.Timestamptz(3)
   spinStartsAt    DateTime?           @map("spin_starts_at") @db.Timestamptz(3)
@@ -231,17 +233,20 @@ model GameRound {
 
 /// One row per round (unique round_id). A database trigger rejects UPDATE of the outcome and any DELETE.
 model GameResult {
-  id            String    @id @default(uuid()) @db.Uuid
-  roundId       String    @unique @map("round_id") @db.Uuid
-  winningNumber Int       @map("winning_number")
-  finalAngle    Int       @map("final_angle")
+  id             String    @id @default(uuid()) @db.Uuid
+  roundId        String    @unique @map("round_id") @db.Uuid
+  winningNumber  Int       @map("winning_number")
+  finalAngle     Int       @map("final_angle")
   /// Told to players with the result.
-  chosenByAdmin Boolean   @default(false) @map("chosen_by_admin")
+  chosenByAdmin  Boolean   @default(false) @map("chosen_by_admin")
+  /// Centre picture 1-4. Picture 3 is the double bonus. Null for rounds played before pictures counted.
+  picture        Int?
+  pictureByAdmin Boolean   @default(false) @map("picture_by_admin")
   /// Null until the round completes, then the plain seed for public verification.
-  revealedSeed  String?   @map("revealed_seed")
-  revealedAt    DateTime? @map("revealed_at") @db.Timestamptz(3)
-  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
-  round         GameRound @relation(fields: [roundId], references: [id], onDelete: Restrict)
+  revealedSeed   String?   @map("revealed_seed")
+  revealedAt     DateTime? @map("revealed_at") @db.Timestamptz(3)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  round          GameRound @relation(fields: [roundId], references: [id], onDelete: Restrict)
 
   @@index([createdAt])
   @@map("game_results")

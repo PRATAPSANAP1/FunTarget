@@ -1,4 +1,5 @@
-// Cloudflare Worker: serves the built site and passes the API and game sockets to the backend.
+// Runs on Cloudflare Pages: passes the API and game sockets to the backend. _routes.json keeps it out of the way of the site's own files.
+// Set BACKEND_URL and PROXY_SECRET in the Pages project. No secret belongs in this file.
 // The browser only ever talks to this one origin, so the SameSite=Strict sign-in cookie works.
 const reply = (status, code, message) => Response.json({ error: { code, message } }, { status });
 

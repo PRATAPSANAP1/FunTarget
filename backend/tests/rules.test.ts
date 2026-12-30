@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { commit, createSeed, decryptSeed, deriveResult, encryptSeed } from '../src/game/fairness.js';
-import { finalAngleFor, gameConfigSchema, INITIAL_GAME_CONFIG, isChipAmount, rewardFor, scoreSelections, WHEEL_ORDER } from '../src/game/rules.js';
+import { commit, createSeed, decryptSeed, derivePicture, deriveResult, encryptSeed } from '../src/game/fairness.js';
+import { finalAngleFor, gameConfigSchema, INITIAL_GAME_CONFIG, isChipAmount, payoutFor, rewardFor, scoreSelections, WHEEL_ORDER } from '../src/game/rules.js';
 
 const nines = Array(10).fill(9);
 
@@ -39,6 +39,26 @@ describe('wheel mapping', () => {
   it('gives every number its own segment', () => {
     expect(new Set(WHEEL_ORDER.map(finalAngleFor)).size).toBe(10);
     expect(finalAngleFor(WHEEL_ORDER[3])).toBe(108);
+  });
+});
+
+describe('centre picture', () => {
+  it('pays 18 for a coin on the double bonus and 9 on the others', () => {
+    const paid = (picture: number | null) => scoreSelections([{ number: 7, amount: 1n }], 7, payoutFor(nines, picture));
+    expect([1, 2, 3, 4, null].map(paid)).toEqual([9n, 9n, 18n, 9n, 9n]);
+  });
+  it('follows the chance and shares the rest equally', () => {
+    const count = (chance: number) => {
+      const c = [0, 0, 0, 0, 0];
+      for (let i = 0; i < 40_000; i++) c[derivePicture(createSeed(), `r${i}`, chance)]!++;
+      return c.slice(1).map((x) => x / 40_000);
+    };
+    const [a, b, bonus, d] = count(10);
+    expect(bonus).toBeGreaterThan(0.09);
+    expect(bonus).toBeLessThan(0.11);
+    for (const x of [a, b, d]) expect(Math.abs(x! - 0.3)).toBeLessThan(0.015);
+    expect(count(0)[2]).toBe(0);
+    expect(count(100)[2]).toBe(1);
   });
 });
 

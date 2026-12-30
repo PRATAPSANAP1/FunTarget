@@ -30,7 +30,7 @@ Each route needs a role permission.
 |---|---|
 | GET `/admin/dashboard`, `/admin/rooms`, `/admin/games`, `/admin/settings` | `dashboard.read` |
 | GET `/admin/users`, `/admin/users/:id`, `/admin/users/:id/transactions`, `/admin/transactions` | `users.read` |
-| GET `/admin/control` (players and coins on each number), PATCH `/admin/control/:roundId` with `number` 0-9, or null for random | `rounds.control` |
+| GET `/admin/control` (players and coins on each number), PATCH `/admin/control/:roundId` with `number` 0-9 and/or `picture` 1-4 (3 is the double bonus), or null for random | `rounds.control` |
 | POST `/admin/users` (returns a new `account` and `password` once), PATCH `/admin/users/:id/status` | `users.write` |
 | POST `/admin/users/:id/coins` | `wallet.grant` |
 | POST `/admin/rooms`, PATCH `/admin/rooms/:id` | `rooms.write` |

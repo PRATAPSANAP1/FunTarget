@@ -59,6 +59,25 @@ describe('round over sockets', () => {
     expect(await ledgerMismatches()).toEqual([]);
   });
 
+  it('pays double when an administrator chose the double bonus picture', async () => {
+    const room = await makeRoom();
+    const { port } = await boot();
+    const a = await player();
+    const s = open(port, a.token);
+    const started = once(s, 'game:round-start');
+    await call(s, 'room:join', { roomId: room.id });
+    const { round } = await started;
+    await prisma.gameRound.update({ where: { id: round.id }, data: { adminNumber: 3, adminPicture: 3 } });
+    await bet(s, round.id, 3, 1);
+    const [win, result, completed] = [once(s, 'player:notification', (n: any) => n.type === 'WIN'), once(s, 'game:result'), once(s, 'game:round-completed')];
+    expect((await result).round.result).toMatchObject({ picture: 3, pictureByAdmin: true });
+    expect((await win).reward).toBe(18);
+    await completed;
+    expect(await balanceOf(a.id)).toBe(10_017);
+    expect(await ledgerMismatches()).toEqual([]);
+    await expect(prisma.gameResult.update({ where: { roundId: round.id }, data: { picture: 1 } })).rejects.toThrow(/cannot be changed/);
+  });
+
   it('runs every state in order, shares one result and pays privately', async () => {
     const room = await makeRoom();
     const { port } = await boot();

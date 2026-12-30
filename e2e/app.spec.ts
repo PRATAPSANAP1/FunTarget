@@ -19,39 +19,50 @@ const score = (page: Page) => page.getByLabel(/^Score /).textContent().then(Numb
 const status = (page: Page) => page.locator('.table [role=status]');
 
 test('a full round: two players, one result, bet, cancel, take', async ({ browser }) => {
-  test.setTimeout(120_000);
+  test.setTimeout(200_000);
   const [a, b] = [await (await browser.newContext()).newPage(), await (await browser.newContext()).newPage()];
   await Promise.all([register(a), register(b)]);
-  await Promise.all([joinRoom(a, 'High Tower'), joinRoom(b, 'High Tower')]);
+  await Promise.all([joinRoom(a, 'Gold Wheel'), joinRoom(b, 'Gold Wheel')]);
   // Start from a fresh betting window so there is time to act.
-  await expect(status(a)).toHaveText(/^Place your chips/, { timeout: 40_000 });
-  await expect(a.getByRole('timer')).toHaveText(/0 : (1[2-9]|20)/, { timeout: 40_000 });
+  await expect(status(a)).toHaveText('Please Bet to Start Game. Minimum Bet=5', { timeout: 70_000 });
+  await expect(a.getByRole('timer')).toHaveText(/0 : 4[1-5]/, { timeout: 70_000 });
 
+  await expect(a.getByRole('button', { name: 'Prev Bet' })).toBeVisible();
   await a.getByRole('radio', { name: '100 coin chip', exact: true }).click();
+  await expect(status(a)).toHaveText('You can either make Bet or Press BETOK Button');
   for (let n = 0; n < 10; n++) await a.getByRole('button', { name: new RegExp(`^Number ${n},`) }).click();
-  await expect.poll(() => score(a)).toBe(9_000);
+  await expect.poll(() => score(a)).toBe(49_000);
   await a.getByRole('button', { name: 'Cancel Specific Bet' }).click();
   await a.getByRole('button', { name: /^Number 4,/ }).click();
-  await expect.poll(() => score(a)).toBe(9_100);
+  await expect.poll(() => score(a)).toBe(49_100);
   await a.getByRole('button', { name: 'Cancel Bet', exact: true }).click();
-  await expect.poll(() => score(a)).toBe(10_000);
+  await expect.poll(() => score(a)).toBe(50_000);
   for (let n = 0; n < 10; n++) await a.getByRole('button', { name: new RegExp(`^Number ${n},`) }).click();
-  await expect.poll(() => score(a)).toBe(9_000);
+  await expect.poll(() => score(a)).toBe(49_000);
+  await a.getByRole('button', { name: 'Bet Ok' }).click();
+  await expect(status(a)).toHaveText('Your Bet Has Been Accepted.');
 
-  await expect(status(a)).toHaveText('Betting closed', { timeout: 25_000 });
+  await expect(a.getByRole('button', { name: /^Number 1,/ })).toBeDisabled({ timeout: 40_000 });
+  await expect(a.getByRole('timer')).toHaveText('0 : 20');
+  await expect(status(a)).toHaveText('Your Bet Has Been Accepted.');
+  await expect(status(b)).toHaveText('Betting closed'); // nothing was bet here
   await expect(a.getByRole('button', { name: /^Number 1,/ })).toBeDisabled();
-  await expect(status(a)).toHaveText('Congratulations!!! You Win.', { timeout: 15_000 });
-  await expect(a.getByLabel('Winner 900')).toBeVisible();
+  await expect(status(a)).toHaveText('Congratulations!!! You Win.', { timeout: 40_000 });
+  const reward = Number(await a.getByLabel(/^Winner /).textContent());
+  expect([900, 1800]).toContain(reward); // 1800 if the ball stopped on the double bonus
   const number = (await a.getByLabel(/^Last ten/).getByRole('listitem').last().textContent())!;
   await expect(status(b)).toHaveText(`Number ${number}`);
-  await a.getByRole('button', { name: 'Take' }).click();
-  await expect.poll(() => score(a)).toBe(9_900);
-  await expect.poll(() => score(b)).toBe(10_000);
+  const take = a.getByRole('button', { name: 'Take' });
+  await expect(take).toHaveCSS('animation-name', 'take'); // blinking
+  await take.click();
+  await expect(take).toHaveCSS('animation-name', 'none');
+  await expect.poll(() => score(a)).toBe(49_000 + reward);
+  await expect.poll(() => score(b)).toBe(50_000);
 
   await a.reload();
-  await expect.poll(() => score(a), { timeout: 15_000 }).toBe(9_900);
+  await expect.poll(() => score(a), { timeout: 15_000 }).toBe(49_000 + reward);
   await a.goto('/dashboard/history');
-  await expect(a.getByRole('cell', { name: '-100', exact: true })).toBeVisible();
+  await expect(a.getByRole('cell', { name: reward === 1800 ? '+800' : '-100', exact: true })).toBeVisible();
   await a.getByRole('table').getByRole('link').first().click();
   await expect(a.getByText(/Verified in your browser/)).toBeVisible({ timeout: 20_000 });
 });
@@ -60,14 +71,14 @@ test('the table is horizontal on a phone held upright', async ({ browser }) => {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
   const page = await ctx.newPage();
   await register(page);
-  await joinRoom(page, 'First Spin');
+  await joinRoom(page, 'Gold Wheel');
   const stage = page.locator('.stage');
   await expect(page.getByLabel(/^Score /)).toBeVisible();
   expect(await stage.evaluate((el: HTMLElement) => [el.offsetWidth, el.offsetHeight])).toEqual([844, 390]);
   const box = (await stage.boundingBox())!;
   expect([box.x, box.y, box.width, box.height].map(Math.round)).toEqual([0, 0, 390, 844]);
   // Touches must land on the turned controls.
-  await expect(status(page)).toHaveText(/^Place your chips/, { timeout: 60_000 });
+  await expect(status(page)).toHaveText(/^Please Bet/, { timeout: 60_000 });
   await page.getByRole('button', { name: /^Number 7,/ }).tap();
   await expect(page.getByRole('button', { name: /^Number 7,.*1 on it/ })).toBeVisible();
 });
@@ -75,7 +86,7 @@ test('the table is horizontal on a phone held upright', async ({ browser }) => {
 test('the wheel turns and stops on the winning number', async ({ page }) => {
   test.setTimeout(120_000);
   await register(page);
-  await joinRoom(page, 'High Tower');
+  await joinRoom(page, 'Gold Wheel');
   // The turning ring must sit exactly in the pictured rim: its centre is at (478.6, 203.9) of 960x540.
   const [ring, table] = [(await page.getByTestId('wheel').locator('..').boundingBox())!, (await page.locator('.table').boundingBox())!];
   expect(Math.abs(((ring.x + ring.width / 2 - table.x) / table.width) * 960 - 478.6)).toBeLessThan(1);
@@ -85,12 +96,59 @@ test('the wheel turns and stops on the winning number', async ({ page }) => {
   const before = await angle();
   await page.waitForTimeout(1500);
   expect((await angle()) - before).toBeGreaterThan(90); // clockwise
-  // The centre has no turn of its own, so it moves with the numbers.
-  expect(await page.getByTestId('wheel').evaluate((el) => el.querySelector<HTMLElement>('.hub')!.style.transform)).toBe('');
+  const ball = () => page.getByTestId('ball').getAttribute('data-angle').then(Number);
+  const turned = await ball();
+  await page.waitForTimeout(200);
+  expect(await ball()).not.toBe(turned); // the centre ball turns by itself
   await expect(status(page)).toHaveText(/^Number \d$/, { timeout: 15_000 });
   await page.waitForTimeout(200);
+  expect((await ball()) % 180).toBe(0); // one of the four pictures faces the player
   const number = Number((await status(page).textContent())!.match(/\d/)![0]);
   expect(((Math.round(-(await angle())) % 360) + 360) % 360).toBe(number * 36);
+});
+
+test('one clock runs from 59 to 0: it ticks, flashes from 14 to 10, and the wheel runs from 0 to 52', async ({ page }) => {
+  test.setTimeout(200_000);
+  // Counts sounds: every one starts an oscillator.
+  await page.addInitScript(() => {
+    const start = OscillatorNode.prototype.start;
+    (window as any).sounds = 0;
+    OscillatorNode.prototype.start = function (...a) {
+      (window as any).sounds++;
+      return start.apply(this, a);
+    };
+  });
+  await register(page);
+  await joinRoom(page, 'Gold Wheel');
+  await page.getByRole('radio', { name: '100 coin chip', exact: true }).click();
+  const log = await page.evaluate(
+    () =>
+      new Promise<{ s: number; at: number; hurry: boolean; moved: boolean; sounds: number }[]>((done) => {
+        const out: { s: number; at: number; hurry: boolean; moved: boolean; sounds: number }[] = [];
+        const wheel = document.querySelector<HTMLElement>('[data-testid=wheel]')!;
+        let last = -1;
+        let angle = '';
+        const look = () => {
+          const s = Number(document.querySelector('[role=timer]')!.textContent!.split(':')[1]);
+          if (s !== last) out.push({ s, at: performance.now(), hurry: !!document.querySelector('[data-testid=hurry]'), moved: false, sounds: (window as any).sounds });
+          // Skip the edges of a second, where the last frame of a spin may fall.
+          else if (performance.now() - out.at(-1)!.at > 150 && wheel.style.transform !== angle) out.at(-1)!.moved = true;
+          last = s;
+          angle = wheel.style.transform;
+          if (out.length > 66) done(out);
+          else requestAnimationFrame(look);
+        };
+        look();
+      }),
+  );
+  const full = log.slice(1, -1); // the first and last were seen only in part
+  for (let i = 1; i < full.length; i++) {
+    expect(full[i]!.s).toBe((full[i - 1]!.s + 59) % 60);
+    expect(Math.abs(full[i]!.at - full[i - 1]!.at - 1000)).toBeLessThan(400);
+    expect(full[i]!.sounds).toBeGreaterThan(full[i - 1]!.sounds);
+  }
+  expect(new Set(full.filter((x) => x.hurry).map((x) => x.s))).toEqual(new Set([14, 13, 12, 11, 10]));
+  expect(new Set(full.filter((x) => x.moved).map((x) => x.s))).toEqual(new Set([0, 59, 58, 57, 56, 55, 54, 53]));
 });
 
 test('the table fills the screen and goes full screen on the first click', async ({ page }) => {
@@ -141,6 +199,55 @@ test('signing in, guarding pages and signing out', async ({ page }) => {
   await expect(page).toHaveURL(/play\/./);
 });
 
+test('after a loss: Game Over, Prev Bet blinks until an amount is picked, and repeats the bet', async ({ page, request }) => {
+  test.setTimeout(150_000);
+  test.skip(!process.env.ADMIN_EMAIL, 'ADMIN_EMAIL and ADMIN_PASSWORD are needed');
+  // A private room with short rounds, where the number is chosen so that the player loses.
+  const api = async (method: string, path: string, data: object, token = '') => {
+    const res = await request.fetch(`/api/v1${path}`, { method, data, headers: { Authorization: `Bearer ${token}`, Origin: 'http://localhost:5173' } });
+    expect(res.ok()).toBe(true);
+    return (await res.json()).data;
+  };
+  const { accessToken } = await api('POST', '/auth/login', { email: process.env.ADMIN_EMAIL, password: process.env.ADMIN_PASSWORD });
+  const name = await register(page);
+  const room = await api('POST', '/admin/rooms', { name: `Loss ${name.slice(4)}`, category: 'PRIVATE', capacity: 5, config: { bettingMs: 10_000, lockMs: 2_000, spinMs: 3_000 } }, accessToken);
+  await joinRoom(page, room.name);
+  await page.getByRole('textbox', { name: 'Access code' }).fill(room.accessCode);
+  await page.getByRole('button', { name: 'Join room' }).last().click();
+  await expect(page).toHaveURL(new RegExp(room.id));
+  await expect(page.getByRole('heading', { name: room.name })).toBeAttached();
+  const lose = async () => {
+    const rooms = await (await request.get('/api/v1/admin/control', { headers: { Authorization: `Bearer ${accessToken}` } })).json();
+    const { round } = rooms.data.find((r: { id: string }) => r.id === room.id);
+    await api('PATCH', `/admin/control/${round.id}`, { number: 3 }, accessToken);
+  };
+  const prev = page.getByRole('button', { name: 'Prev Bet' });
+  const seven = page.getByRole('button', { name: /^Number 7,/ });
+  await page.getByRole('radio', { name: '5 coin chip', exact: true }).click();
+  await seven.click();
+  await lose();
+
+  // Pressed as soon as the wheel stops: the same bet is placed when betting opens.
+  await expect(status(page)).toHaveText(/^Game Over\. Press PrevBetOK Button or Make Bet/, { timeout: 30_000 });
+  await expect(prev).toHaveCSS('animation-name', 'take');
+  await prev.click();
+  await expect(status(page)).toHaveText('Your previous bet will be placed when betting opens.');
+  await expect(seven).toHaveAccessibleName(/ 5 on it/, { timeout: 15_000 });
+  await expect(page.getByRole('button', { name: 'Bet Ok' })).toBeEnabled({ timeout: 15_000 });
+  await expect.poll(() => score(page)).toBe(49_990);
+  await lose();
+
+  // Left alone, it keeps blinking into the next round until an amount is picked.
+  await expect(status(page)).toHaveText(/^Game Over/, { timeout: 30_000 });
+  await expect(seven).toBeEnabled({ timeout: 15_000 });
+  await expect(status(page)).toHaveText('Game Over. Press PrevBetOK Button or Make Bet');
+  await expect(prev).toHaveCSS('animation-name', 'take');
+  await page.getByRole('radio', { name: '10 coin chip', exact: true }).click();
+  await expect(status(page)).toHaveText('You can either make Bet or Press BETOK Button');
+  await expect(page.getByRole('button', { name: 'Bet Ok' })).toHaveCSS('animation-name', 'none');
+  await api('PATCH', `/admin/rooms/${room.id}`, { status: 'CLOSED' }, accessToken);
+});
+
 test('an administrator can manage players and rooms', async ({ browser }) => {
   test.setTimeout(200_000);
   test.skip(!process.env.ADMIN_EMAIL, 'ADMIN_EMAIL and ADMIN_PASSWORD are needed');
@@ -152,29 +259,7 @@ test('an administrator can manage players and rooms', async ({ browser }) => {
   await page.getByRole('button', { name: 'Enter' }).click();
   await expect(page).toHaveURL(/admin$/); // administrators go to their page, not a table
 
-  // The player bets on 7, the admin sees it and stops the wheel there.
-  await joinRoom(playerPage, 'First Spin');
-  await expect(status(playerPage)).toHaveText(/^Place your chips/, { timeout: 60_000 });
-  await expect(playerPage.getByRole('timer')).toHaveText(/0 : ([1-4]\d)/, { timeout: 60_000 });
-  await playerPage.getByRole('button', { name: /^Number 7,/ }).click();
-  const control = page.getByRole('region', { name: 'First Spin' });
-  await expect(control.getByRole('button', { name: /^Stop on 7\. [1-9]/ })).toBeVisible({ timeout: 10_000 });
-  await control.getByRole('button', { name: /^Stop on 7/ }).click();
-  await expect(control.getByRole('status')).toHaveText('The wheel will stop on 7.');
-  await expect(status(playerPage)).toHaveText('Congratulations!!! You Win. Chosen by admin.', { timeout: 70_000 });
-  await playerPage.getByRole('button', { name: 'Take' }).click();
-  await expect.poll(() => score(playerPage)).toBe(10_008);
-
-  await page.goto('/admin/players');
-  await page.getByRole('button', { name: 'New player account' }).click();
-  await expect(page.getByRole('status').filter({ hasText: /Account 00\d{6} Password [A-Z]{8}/ })).toBeVisible();
-  await page.getByLabel('Search').fill(name);
-  await page.getByRole('button', { name, exact: true }).click();
-  await page.getByLabel('Test coins to add').fill('500');
-  await page.getByLabel('Reason', { exact: true }).fill('e2e');
-  await page.getByRole('button', { name: 'Apply coins' }).click();
-  await expect(page.getByText('10,508 coins.')).toBeVisible();
-
+  // A room of its own, so choosing its number does not disturb the other tests.
   await page.goto('/admin/rooms');
   await page.getByRole('button', { name: 'Create room' }).click();
   const room = `Private ${name.slice(4)}`;
@@ -186,8 +271,38 @@ test('an administrator can manage players and rooms', async ({ browser }) => {
   await joinRoom(playerPage, room);
   await playerPage.getByRole('textbox', { name: 'Access code' }).fill(code);
   await playerPage.getByRole('button', { name: 'Join room' }).last().click();
-  await expect(playerPage.getByLabel(/^Score /)).toHaveText('10508.00');
+  await expect(playerPage.getByLabel(/^Score /)).toHaveText('50000.00');
 
+  // The player bets on 7, the admin sees it and stops the wheel there, on the double bonus picture.
+  await page.goto('/admin/control');
+  await expect(page.getByRole('region', { name: 'Gold Wheel' })).toBeVisible();
+  await expect(page.getByRole('region', { name: /First Spin|High Tower/ })).toHaveCount(0);
+  await expect(status(playerPage)).toHaveText(/^Please Bet/, { timeout: 60_000 });
+  await expect(playerPage.getByRole('timer')).toHaveText(/0 : (2[5-9]|[34]\d)/, { timeout: 60_000 });
+  await playerPage.getByRole('button', { name: /^Number 7,/ }).click();
+  const control = page.getByRole('region', { name: room });
+  await expect(control.getByRole('button', { name: /^Stop on 7\. [1-9]/ })).toBeVisible({ timeout: 10_000 });
+  await control.getByRole('button', { name: /^Stop on 7/ }).click();
+  await expect(control.getByRole('status')).toHaveText('The wheel will stop on 7.');
+  await control.getByRole('button', { name: 'Show Double Bonus' }).click();
+  await expect(control.getByText('The ball will stop on Double Bonus.')).toBeVisible();
+  await expect(status(playerPage)).toHaveText('Congratulations!!! You Win. Chosen by admin.', { timeout: 70_000 });
+  await playerPage.getByRole('button', { name: 'Take' }).click();
+  await expect.poll(() => score(playerPage)).toBe(50_017); // 18 for the coin
+
+  await page.goto('/admin/players');
+  await page.getByRole('button', { name: 'New player account' }).click();
+  await expect(page.getByRole('status').filter({ hasText: /Account 00\d{6} Password [A-Z]{8}/ })).toBeVisible();
+  await page.getByLabel('Search').fill(name);
+  await page.getByRole('button', { name, exact: true }).click();
+  await page.getByLabel('Add coins').fill('500');
+  await page.getByRole('button', { name: 'Add coins' }).click();
+  await expect(page.getByText('50,517 coins.')).toBeVisible();
+  await page.getByLabel('Deduct coins').fill('17');
+  await page.getByRole('button', { name: 'Deduct coins' }).click();
+  await expect(page.getByText('50,500 coins.')).toBeVisible();
+
+  await page.goto('/admin/rooms');
   await page.getByRole('button', { name: room }).click();
   await dialog.getByLabel('Status').selectOption('CLOSED');
   await dialog.getByRole('button', { name: 'Save room' }).click();

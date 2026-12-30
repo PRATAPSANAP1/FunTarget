@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { spinProgress, wheelAngle } from './spin';
+import { BallMotion, pictureAngle, spinProgress, wheelAngle } from './spin';
 
 const mod = (a: number) => ((a % 360) + 360) % 360;
 
@@ -10,16 +10,27 @@ describe('wheel motion', () => {
   it('turns clockwise', () => {
     for (let to = 0; to < 360; to += 36) expect(wheelAngle(108, to, 6, 1)).toBeLessThanOrEqual(108 - 6 * 360);
   });
-  it('speeds up, then slows down, and never reverses', () => {
+  it('runs at full speed for the first half, then slows to a stop without reversing', () => {
     const v = Array.from({ length: 200 }, (_, i) => spinProgress((i + 1) / 200) - spinProgress(i / 200));
     expect(v.every((x) => x >= 0)).toBe(true);
-    const peak = v.indexOf(Math.max(...v));
-    expect(peak).toBeGreaterThan(10);
-    expect(peak).toBeLessThan(60);
-    expect(v.at(-1)!).toBeLessThan(v[peak]! / 100);
+    const peak = Math.max(...v);
+    expect(v.slice(12, 100).every((x) => x > peak * 0.999)).toBe(true);
+    expect(v.slice(101).every((x, i) => x < v[i + 100]!)).toBe(true);
+    expect(v.at(-1)!).toBeLessThan(peak / 100);
   });
-  it('has no jump in speed where acceleration ends', () => {
+  it('has no jump in speed between its parts', () => {
     const d = (t: number) => (spinProgress(t + 1e-5) - spinProgress(t)) / 1e-5;
-    expect(d(0.1599)).toBeCloseTo(d(0.1601), 1);
+    expect(d(0.0599)).toBeCloseTo(d(0.0601), 1);
+    expect(d(0.4999)).toBeCloseTo(d(0.5001), 1);
+  });
+  it('turns the ball from any picture to the chosen one', () => {
+    for (const from of [1, 2, 3, 4])
+      for (const picture of [1, 2, 3, 4]) {
+        const ball = new BallMotion(pictureAngle(from));
+        const spin = { key: 'a', finalAngle: 0, picture, startsAt: 1000, endsAt: 9000 };
+        expect(ball.update(spin, 1000)).toBe(pictureAngle(from));
+        ball.update(spin, 4100);
+        expect(ball.update(spin, 9000)).toBeCloseTo(pictureAngle(picture), 6);
+      }
   });
 });

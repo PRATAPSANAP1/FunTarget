@@ -69,7 +69,7 @@ gameRouter.get('/results', async (_req, res) => {
   const data = await cached('results', 3, () =>
     prisma.gameRound
       .findMany({
-        where: { status: { in: ['RESULT_DECLARED', 'COMPLETED'] }, room: { category: { not: 'PRIVATE' } } },
+        where: { status: { in: ['RESULT_DECLARED', 'COMPLETED'] }, room: { category: { not: 'PRIVATE' }, status: { not: 'CLOSED' } } },
         orderBy: { spinEndsAt: 'desc' },
         take: 12,
         include: { result: true, room: { select: { name: true } } },

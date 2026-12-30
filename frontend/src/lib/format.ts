@@ -5,6 +5,8 @@ const number = new Intl.NumberFormat('en');
 const compact = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 });
 const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 export const coins = (n: number) => number.format(n);
+/** The centre ball's pictures, in the order of Circle_image1 to Circle_image4. The third doubles every reward. */
+export const PICTURES = ['Coins', 'Wooden chest', 'Double Bonus', 'Silver chest'] as const;
 export const short = (n: number) => (Math.abs(n) < 10_000 ? number.format(n) : compact.format(n));
 export const when = (v: string | number | null) => (v ? dateTime.format(new Date(v)) : 'Never');
 

@@ -169,7 +169,9 @@ describe('admin permissions', () => {
     await api.post(`/api/v1/admin/users/${p.id}/coins`).set(auth(a.token)).send(body).expect(200);
     await api.post(`/api/v1/admin/users/${p.id}/coins`).set(auth(a.token)).send(body).expect(200);
     expect(await balanceOf(p.id)).toBe(10_250);
-    expect(await prisma.auditLog.count({ where: { action: 'wallet.adjusted', targetId: p.id } })).toBe(1);
+    await api.post(`/api/v1/admin/users/${p.id}/coins`).set(auth(a.token)).send({ amount: -50, idempotencyKey: randomUUID() }).expect(200); // no reason needed
+    expect(await balanceOf(p.id)).toBe(10_200);
+    expect(await prisma.auditLog.count({ where: { action: 'wallet.adjusted', targetId: p.id } })).toBe(2);
     await api.post(`/api/v1/admin/users/${p.id}/coins`).set(auth(a.token)).send({ ...body, amount: -99_999, idempotencyKey: randomUUID() }).expect(400);
   });
   it('suspension takes effect on the very next request', async () => {
@@ -214,13 +216,18 @@ describe('admin permissions', () => {
     await choose(4, (await player()).token).expect(403);
     await choose(10).expect(400);
     await choose(4).expect(200);
+    const show = (picture: unknown) => api.patch(`/api/v1/admin/control/${round.id}`).set(auth(a.token)).send({ picture });
+    await show(5).expect(400);
+    await show(3).expect(200);
+    await api.patch(`/api/v1/admin/control/${round.id}`).set(auth(a.token)).send({}).expect(400);
     const seen = (await api.get('/api/v1/admin/control').set(auth(a.token)).expect(200)).body.data.find((x: any) => x.id === room.id);
-    expect(seen.round).toMatchObject({ adminNumber: 4, winningNumber: null });
+    expect(seen.round).toMatchObject({ adminNumber: 4, winningNumber: null, adminPicture: 3, picture: null });
     expect(seen.round.numbers[4]).toEqual({ number: 4, players: 2, coins: 700 });
     expect(seen.round.numbers[5]).toEqual({ number: 5, players: 0, coins: 0 });
     await choose(null).expect(200);
     await prisma.gameRound.update({ where: { id: round.id }, data: { status: 'SPINNING' } });
     await choose(4).expect(409);
+    await show(3).expect(409);
     expect(await prisma.auditLog.count({ where: { action: 'round.number_chosen' } })).toBe(2);
   });
   it('has no route that can rewrite a round or result', async () => {

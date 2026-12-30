@@ -37,9 +37,7 @@ export async function seedReferenceData() {
   if ((await prisma.gameRoom.count()) === 0) {
     await prisma.gameRoom.createMany({
       data: [
-        { name: 'First Spin', category: 'BEGINNER', description: 'Small chips and a relaxed pace.', config: { chips: [1, 5, 10, 50, 100], maxBetPerRound: 1000, bettingMs: 40_000 } },
         { name: 'Gold Wheel', category: 'STANDARD', description: 'The classic table with every chip.' },
-        { name: 'High Tower', category: 'ADVANCED', description: 'Big chips and a short countdown.', config: { chips: [100, 500, 1000, 5000], bettingMs: 20_000 } },
       ],
     });
   }
