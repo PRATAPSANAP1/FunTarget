@@ -4,10 +4,9 @@ import hubArt from '../assets/hub.webp';
 import wheelArt from '../assets/wheel.webp';
 import { prefersReducedMotion, WheelMotion, type Spin } from './spin';
 
-/** Everything inside the pictured rim: the numbered ring, and the centre turning twice as fast. In front, the coins and chest. */
+/** Everything inside the pictured rim: the numbered ring and the centre, turning as one piece. In front, the coins and chest. */
 export function PictureWheel({ spin, resting, now }: { spin: Spin | null; resting: number; now: () => number }) {
   const rotor = useRef<HTMLDivElement>(null);
-  const hub = useRef<HTMLImageElement>(null);
   const oval = useRef<HTMLDivElement>(null);
   const motion = useRef<WheelMotion>(null);
   if (!motion.current) {
@@ -28,9 +27,7 @@ export function PictureWheel({ spin, resting, now }: { spin: Spin | null; restin
     const reduced = prefersReducedMotion();
     let frame = 0;
     const draw = () => {
-      const turn = `rotate(${-motion.current!.update(spin, now(), reduced)}deg)`;
-      rotor.current!.style.transform = turn;
-      hub.current!.style.transform = turn; // on top of the ring's own turn, so twice the speed
+      rotor.current!.style.transform = `rotate(${-motion.current!.update(spin, now(), reduced)}deg)`;
       if (spin && now() < spin.endsAt) frame = requestAnimationFrame(draw);
     };
     draw();
@@ -41,7 +38,7 @@ export function PictureWheel({ spin, resting, now }: { spin: Spin | null; restin
       <div className="at wheel" style={{ '--x': 285.3, '--y': 57.7, '--w': 386.7, '--h': 292.4 } as React.CSSProperties} aria-hidden>
         <div ref={oval}>
           <div ref={rotor} className="rotor" data-testid="wheel">
-            <img ref={hub} className="hub" src={hubArt} alt="" draggable={false} />
+            <img className="hub" src={hubArt} alt="" draggable={false} />
             <img src={wheelArt} alt="" draggable={false} />
           </div>
         </div>

@@ -23,9 +23,9 @@ export function spinProgress(t: number): number {
   return (AREA_UP + AREA_DOWN * (1 - (1 - x) ** (DECAY + 1))) / total;
 }
 
-/** Total rotation from the resting angle to the target: whole turns plus the remaining offset. */
+/** Total rotation from the resting angle to the target: whole turns plus the remaining offset. Negative, so the wheel turns clockwise. */
 export function spinDistance(fromAngle: number, finalAngle: number, turns: number): number {
-  return turns * 360 + ((((finalAngle - fromAngle) % 360) + 360) % 360);
+  return -(turns * 360 + ((((fromAngle - finalAngle) % 360) + 360) % 360));
 }
 
 export const wheelAngle = (from: number, final: number, turns: number, t: number) => from + spinDistance(from, final, turns) * spinProgress(t);
@@ -51,7 +51,7 @@ export class WheelMotion {
       this.from = this.angle % 360;
     }
     const duration = spin.endsAt - spin.startsAt;
-    const turns = reducedMotion ? 0 : Math.max(2, Math.round(duration / 750));
+    const turns = reducedMotion ? 0 : Math.max(2, Math.round(duration / 375));
     return (this.angle = wheelAngle(this.from, spin.finalAngle, turns, (now - spin.startsAt) / duration));
   }
 }

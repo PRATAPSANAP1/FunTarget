@@ -184,7 +184,7 @@ function Wheel({ order, spin, winner, now, idle }: WheelProps) {
   useFrame(({ clock }) => {
     const time = now();
     const before = motion.angle;
-    const angle = idle && !reduced ? clock.elapsedTime * 9 : motion.update(spin, time, reduced);
+    const angle = idle && !reduced ? clock.elapsedTime * -9 : motion.update(spin, time, reduced);
     rotor.current!.rotation.z = THREE.MathUtils.degToRad(angle);
     const speed = Math.abs(angle - before);
     const spinning = !!spin && time < spin.endsAt;

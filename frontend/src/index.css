@@ -130,7 +130,7 @@ button:not(:disabled), a, select { cursor: pointer; }
 .wheel .rotor { position: relative; width: 100%; height: 100%; will-change: transform; }
 .wheel img { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; }
 /* The gold centre with the star and chest. It reaches just under the inner edge of the numbered ring. */
-.wheel .hub { inset: 20.44%; width: 59.12%; height: 59.12%; will-change: transform; }
+.wheel .hub { inset: 20.44%; width: 59.12%; height: 59.12%; }
 .won { border-radius: 50%; animation: won .4s ease-in-out infinite alternate; }
 @keyframes won { from { box-shadow: 0 0 calc(4 * var(--p)) #ffd76a; } to { box-shadow: 0 0 calc(16 * var(--p)) calc(5 * var(--p)) #ffe95c; } }
 

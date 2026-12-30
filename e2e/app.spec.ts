@@ -84,14 +84,13 @@ test('the wheel turns and stops on the winning number', async ({ page }) => {
   await expect(status(page)).toHaveText('Wheel spinning', { timeout: 60_000 });
   const before = await angle();
   await page.waitForTimeout(1500);
-  expect(Math.abs((await angle()) - before)).toBeGreaterThan(90);
-  // The centre adds the same turn again on top of the ring's.
-  const [ring2, hub] = await page.getByTestId('wheel').evaluate((el) => [el.style.transform, el.querySelector<HTMLElement>('.hub')!.style.transform]);
-  expect(hub).toBe(ring2);
+  expect((await angle()) - before).toBeGreaterThan(90); // clockwise
+  // The centre has no turn of its own, so it moves with the numbers.
+  expect(await page.getByTestId('wheel').evaluate((el) => el.querySelector<HTMLElement>('.hub')!.style.transform)).toBe('');
   await expect(status(page)).toHaveText(/^Number \d$/, { timeout: 15_000 });
   await page.waitForTimeout(200);
   const number = Number((await status(page).textContent())!.match(/\d/)![0]);
-  expect(Math.round(-(await angle())) % 360).toBe(number * 36);
+  expect(((Math.round(-(await angle())) % 360) + 360) % 360).toBe(number * 36);
 });
 
 test('the table fills the screen and goes full screen on the first click', async ({ page }) => {

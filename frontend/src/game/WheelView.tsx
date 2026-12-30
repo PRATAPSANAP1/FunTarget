@@ -22,7 +22,7 @@ function FlatWheel({ order, spin, winner, now, idle }: WheelProps) {
     const reduced = prefersReducedMotion();
     let frame = 0;
     const draw = (t: number) => {
-      const angle = idle && !reduced ? t * 0.009 : motion.current.update(spin, now(), reduced);
+      const angle = idle && !reduced ? t * -0.009 : motion.current.update(spin, now(), reduced);
       rotor.current?.setAttribute('transform', `rotate(${-angle})`);
       if (idle || (spin && now() < spin.endsAt)) frame = requestAnimationFrame(draw);
     };
