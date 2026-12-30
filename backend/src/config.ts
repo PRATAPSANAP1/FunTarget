@@ -18,6 +18,7 @@ const schema = z.object({
   ACCESS_TOKEN_TTL_SEC: z.coerce.number().int().positive().default(900),
   REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().positive().default(30),
   TRUST_PROXY: z.coerce.number().int().min(0).default(0),
+  PROXY_SECRET: optional.pipe(z.string().min(32).optional()),
   RATE_LIMIT_SCALE: z.coerce.number().positive().default(1),
   SMTP_URL: optional,
   MAIL_FROM: z.string().default('FUN TARGET <no-reply@example.com>'),

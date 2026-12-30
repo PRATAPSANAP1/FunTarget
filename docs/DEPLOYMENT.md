@@ -1,6 +1,6 @@
 # Deployment
 
-The files in `deploy/` and `.github/workflows/` have not been run: this project was built on a machine without Docker or AWS access. Try them in staging first.
+The files in `deploy/` and the AWS workflow have not been run: this project was built on a machine without Docker or AWS access. Try them in staging first.
 
 ## One machine
 
@@ -10,6 +10,31 @@ docker compose -f deploy/docker-compose.yml up --build
 ```
 
 The site is on port 8080. The sign-in cookie is `Secure` in production, so put HTTPS in front of it.
+
+## Cloudflare, Render and Neon
+
+The site and a small Worker (`frontend/worker`) run on Cloudflare. The Worker passes `/api` and `/socket.io` to the game server on Render (`render.yaml`), which uses Render Key Value for Redis and Neon for PostgreSQL.
+
+1. **Neon**: create a project in Singapore. Copy both connection strings, pooled and direct, or run `neon env pull` to write them to `.env.local`. `npm run neon:migrate` creates the tables and rooms. Never point a local game server at the production branch: rounds it leaves behind are encrypted with the wrong key. Use a separate Neon branch.
+2. **Render**: New > Blueprint, choose this repository, and fill in:
+   - `DATABASE_URL`: the pooled Neon string, with `&connection_limit=10` added.
+   - `DATABASE_URL_UNPOOLED`: the direct Neon string.
+   - `SEED_ENCRYPTION_KEY`: 64 hex characters, made with the command in `backend/.env.example`. Keep a copy.
+   - `APP_URL` and `CORS_ORIGINS`: the Cloudflare address, such as `https://funtarget.NAME.workers.dev`, without a trailing slash.
+   - `ADMIN_EMAIL` and `ADMIN_PASSWORD`: the first administrator, password of 10 characters or more.
+3. **Cloudflare**, from `frontend/`:
+   ```sh
+   npm run build
+   npx wrangler deploy
+   npx wrangler secret put PROXY_SECRET   # paste the value Render generated (service > Environment)
+   ```
+   Or connect the repository in the Cloudflare dashboard, with root directory `/`, build command `npm run build -w frontend` and deploy command `npx wrangler deploy -c frontend/wrangler.jsonc`. Add `PROXY_SECRET` there under Settings > Variables and Secrets, as a secret.
+
+   If Render gave the backend a different address, change `BACKEND_URL` in `frontend/wrangler.jsonc` first.
+
+`PROXY_SECRET` makes the server refuse callers who skip the Worker, and lets it trust the visitor address the Worker sends. Wrangler needs Node 22.19 or newer.
+
+Free plans: Render sleeps after a quiet period, so the first visit is slow, rounds pause, and Redis data may be lost (balances are safe in PostgreSQL). Neon's free compute hours are limited and the game loop keeps the database awake while the server runs. Use paid plans for steady traffic.
 
 ## AWS
 

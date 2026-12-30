@@ -7,6 +7,7 @@ import { config } from './config.js';
 import { prisma } from './lib/db.js';
 import { notFound } from './lib/errors.js';
 import { errorHandler, limiter } from './lib/http.js';
+import { requireProxy } from './lib/proxy.js';
 import { redis } from './lib/redis.js';
 import { adminRouter } from './modules/admin.js';
 import { authRouter } from './modules/auth.js';
@@ -32,6 +33,7 @@ export function createApp(io: Server) {
   });
 
   const api = express.Router();
+  api.use(requireProxy);
   api.use(limiter('api', 600, 60));
   api.use(express.json({ limit: '32kb' }), cookieParser());
   api.use((_req, res, next) => {

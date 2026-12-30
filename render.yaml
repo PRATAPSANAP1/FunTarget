@@ -1,0 +1,36 @@
+# Render blueprint: the game server and its Redis. The database is on Neon, the site on Cloudflare.
+# Values marked `sync: false` are typed into Render when the blueprint is created. See docs/DEPLOYMENT.md.
+services:
+  - type: keyvalue
+    name: fun-target-redis
+    plan: free
+    region: singapore
+    maxmemoryPolicy: noeviction
+    ipAllowList: [] # private network only
+  - type: web
+    name: fun-target-backend
+    runtime: docker
+    plan: free
+    region: singapore
+    branch: main
+    dockerfilePath: ./deploy/backend.Dockerfile
+    dockerContext: .
+    # The free plan has no pre-deploy step, so migrations and the (repeatable) seed run at start.
+    dockerCommand: sh -c "DATABASE_URL=${DATABASE_URL_UNPOOLED:-$DATABASE_URL} node ../node_modules/prisma/build/index.js migrate deploy && node dist/seed.js && exec node dist/index.js"
+    healthCheckPath: /readyz
+    envVars:
+      - { key: NODE_ENV, value: production }
+      - { key: PORT, value: 4000 }
+      - { key: TRUST_PROXY, value: 1 }
+      - { key: RATE_LIMIT_SCALE, value: 1 }
+      - key: REDIS_URL
+        fromService: { type: keyvalue, name: fun-target-redis, property: connectionString }
+      - { key: JWT_SECRET, generateValue: true }
+      - { key: PROXY_SECRET, generateValue: true }
+      - { key: DATABASE_URL, sync: false } # Neon, pooled
+      - { key: DATABASE_URL_UNPOOLED, sync: false } # Neon, direct: for migrations
+      - { key: SEED_ENCRYPTION_KEY, sync: false }
+      - { key: APP_URL, sync: false }
+      - { key: CORS_ORIGINS, sync: false }
+      - { key: ADMIN_EMAIL, sync: false }
+      - { key: ADMIN_PASSWORD, sync: false }

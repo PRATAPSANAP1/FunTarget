@@ -5,6 +5,8 @@ dist/
 !.env.example
 .dev/
 test-results/
+.wrangler/
+.dev.vars
 playwright-report/
 *.log
 fun_target_login_components_HD/
@@ -12,3 +14,4 @@ Recording *.mp4
 login page.jpeg
 logo.jpeg
 main page.jpeg
+.neon

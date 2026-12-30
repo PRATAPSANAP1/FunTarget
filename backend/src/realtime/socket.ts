@@ -12,6 +12,7 @@ import { prisma } from '../lib/db.js';
 import { AppError, unauthorized } from '../lib/errors.js';
 import { toErrorBody, uuid } from '../lib/http.js';
 import { logger } from '../lib/logger.js';
+import { fromProxy } from '../lib/proxy.js';
 import { redis, redisSub } from '../lib/redis.js';
 import { activeUserFromToken } from '../modules/middleware.js';
 import { cancelSchema, joinSchema, placeSchema } from '../modules/play.js';
@@ -36,6 +37,7 @@ export function createSocketServer(http: HttpServer) {
   const io = new Server(http, {
     path: '/socket.io',
     cors: { origin: config.CORS_ORIGINS, credentials: true },
+    allowRequest: (req, done) => done(null, fromProxy(req)),
     adapter: createAdapter(redis, redisSub),
     maxHttpBufferSize: 16 * 1024,
     pingInterval: 15_000,
