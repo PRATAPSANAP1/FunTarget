@@ -161,6 +161,24 @@ describe('settlement', () => {
     await cancelBets(userId, { roundId, number: 7 });
     expect((await settle(7)).outcomes).toMatchObject([{ totalBet: 10, reward: 0 }]);
   });
+  it('takes no new bet until a win is taken', async () => {
+    const other = (await player()).id;
+    await seat(roomId, other);
+    await bet([[7, 100]]);
+    await bet([[3, 100]], other);
+    const waiting = await place([[1, 10]]); // quoted before the win, confirmed after it
+    await settle(7);
+    await prisma.gameRound.update({ where: { id: roundId }, data: { status: 'COMPLETED' } });
+    roundId = (await openRound(roomId, 60_000, {}, 2)).id;
+    await prisma.bet.update({ where: { id: waiting.id }, data: { roundId, status: 'PENDING' } });
+    await expect(place([[1, 10]])).rejects.toMatchObject({ code: 'WIN_NOT_TAKEN' });
+    await expect(confirmBet(userId, waiting.id)).rejects.toMatchObject({ code: 'WIN_NOT_TAKEN' });
+    expect(await balanceOf(userId)).toBe(9_900);
+    await bet([[1, 10]], other); // a loser may bet at once
+    await collectRewards(userId);
+    await bet([[1, 10]]);
+    expect(await balanceOf(userId)).toBe(10_790);
+  });
   it('credits a reward only on Take, and once when Takes race', async () => {
     await bet([[7, 100]]);
     await settle(7);

@@ -50,7 +50,7 @@ Connect with `auth: { token }`. Every client event answers through its acknowled
 |---|---|
 | `room:join`, `room:leave` | `roomId, accessCode?` |
 | `game:request-state` | |
-| `bet:place` | Same as POST `/bets`. Returns a quote, charges nothing |
+| `bet:place` | Same as POST `/bets`. Returns a quote, charges nothing. `WIN_NOT_TAKEN` while a win waits for Take |
 | `bet:confirm` | `betId`. Charges the coins |
 | `bet:cancel` | `roundId, betId?, number?`. With neither option, cancels everything |
 | `reward:collect` | nothing; pays every reward not taken yet |

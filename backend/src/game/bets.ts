@@ -46,6 +46,12 @@ async function lockOpenRound(tx: Tx, roundId: string): Promise<GameRound> {
   return round;
 }
 
+/** A win must be taken before the next bet. */
+async function requireWinTaken(tx: Tx, userId: string) {
+  const waiting = await tx.gameHistory.findFirst({ where: { userId, reward: { gt: 0 }, collectedAt: null }, select: { roundId: true } });
+  if (waiting) throw conflict('WIN_NOT_TAKEN', 'Please press Take to collect your win first.');
+}
+
 export interface PlaceInput {
   userId: string;
   roundId: string;
@@ -74,6 +80,7 @@ export async function placeBet(input: PlaceInput) {
       const cfg = configOf(round);
       const member = await tx.roomMember.findUnique({ where: { roomId_userId: { roomId: round.roomId, userId } } });
       if (!member || member.leftAt) throw forbidden('Join the room before placing selections.');
+      await requireWinTaken(tx, userId);
 
       if (new Set(selections.map((s) => s.number)).size !== selections.length) {
         throw badRequest('DUPLICATE_NUMBER', 'Each number can appear only once.');
@@ -118,6 +125,7 @@ export async function confirmBet(userId: string, betId: string) {
       const wallet = await tx.wallet.findUniqueOrThrow({ where: { userId } });
       return { bet: betView(bet, cfg.multipliers), balance: Number(wallet.balance) };
     }
+    await requireWinTaken(tx, userId);
 
     const balance = await changeBalance(tx, {
       userId,

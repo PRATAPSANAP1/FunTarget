@@ -240,10 +240,14 @@ const act = (fn: () => Promise<void>) =>
     }
   }));
 
+/** Shown, and no bet is taken, while a win waits for the Take button. The server refuses such bets too. */
+export const TAKE_FIRST = 'Please press Take to collect your win first.';
+
 /** Puts chips on numbers if the wallet and the limits allow it. */
 function addChips(chips: Record<number, number>) {
   const { round, draft, balance, bets } = read();
   if (round?.status !== 'BETTING_OPEN') return;
+  if (read().pendingReward) return notify('error', TAKE_FIRST);
   const total = sum(draft) + sum(chips);
   if (total > balance) return notify('error', 'You do not have enough coins.');
   if (total + sum(confirmedByNumber(bets)) > round.maxBetPerRound) return notify('error', `The limit is ${round.maxBetPerRound.toLocaleString('en')} coins per round.`);
@@ -302,7 +306,7 @@ export const placeBet = () => act(submitDraft);
 export const betOk = () =>
   act(async () => {
     await submitDraft();
-    notify('info', sum(confirmedByNumber(read().bets)) ? 'Your Bet Has Been Accepted.' : 'Tap a number to bet on it.');
+    notify('info', sum(confirmedByNumber(read().bets)) ? 'Your Bet Has Been Accepted.' : read().pendingReward ? TAKE_FIRST : 'Tap a number to bet on it.');
   });
 
 /** Clears chips for one number, or all of them, and refunds whatever was already confirmed. */

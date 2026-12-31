@@ -39,12 +39,12 @@ export const makeRoom = (config: Partial<GameConfig> = FAST, extra: object = {})
   prisma.gameRoom.create({ data: { name: `Room ${randomUUID().slice(0, 8)}`, category: 'STANDARD', config, ...extra } });
 
 /** A round opened directly in the database, for tests that do not need the engine. */
-export async function openRound(roomId: string, bettingMs = 60_000, config: Partial<GameConfig> = {}) {
+export async function openRound(roomId: string, bettingMs = 60_000, config: Partial<GameConfig> = {}, roundNumber = 1) {
   const id = randomUUID();
   const seed = createSeed();
   return prisma.gameRound.create({
     data: {
-      id, roomId, roundNumber: 1, status: 'BETTING_OPEN', config: { ...INITIAL_GAME_CONFIG, ...config },
+      id, roomId, roundNumber, status: 'BETTING_OPEN', config: { ...INITIAL_GAME_CONFIG, ...config },
       commitment: commit(seed, id), encryptedSeed: encryptSeed(seed, id),
       bettingOpensAt: new Date(), bettingClosesAt: new Date(Date.now() + bettingMs),
     },

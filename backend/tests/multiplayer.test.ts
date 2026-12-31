@@ -130,30 +130,33 @@ describe('round over sockets', () => {
     expect(JSON.stringify(result)).not.toContain('balance');
   });
 
-  it('keeps untaken rewards through later rounds and a reconnect, and Take pays them all once', async () => {
+  it('keeps an untaken reward through later rounds and a reconnect, takes no bet meanwhile, and Take pays it once', async () => {
     const room = await makeRoom();
     const { port } = await boot();
     const p = await player();
     const s = open(port, p.token);
     let start = once(s, 'game:round-start');
     await call(s, 'room:join', { roomId: room.id });
-    let last = '';
+    let won = '';
     for (let i = 0; i < 2; i++) {
       const { round } = await start;
-      last = round.id;
       const done = once(s, 'game:round-completed');
       if (i === 0) start = once(s, 'game:round-start', (e: any) => e.round.id !== round.id);
-      await call(s, 'bet:place', { roundId: round.id, selections: Array.from({ length: 10 }, (_, number) => ({ number, amount: 10 })), idempotencyKey: randomUUID() }).then((q) => call(s, 'bet:confirm', { betId: q.id }));
+      const placed = call(s, 'bet:place', { roundId: round.id, selections: Array.from({ length: 10 }, (_, number) => ({ number, amount: 10 })), idempotencyKey: randomUUID() }).then((q) => call(s, 'bet:confirm', { betId: q.id }));
+      if (i === 0) {
+        won = round.id;
+        await placed;
+      } else await expect(placed).rejects.toMatchObject({ code: 'WIN_NOT_TAKEN' });
       await done;
     }
-    expect(await balanceOf(p.id)).toBe(9_800);
+    expect(await balanceOf(p.id)).toBe(9_900);
     s.disconnect();
     const again = open(port, p.token);
-    expect(await call(again, 'room:join', { roomId: room.id })).toMatchObject({ balance: 9_800, pendingReward: { roundId: last, amount: 180 } });
+    expect(await call(again, 'room:join', { roomId: room.id })).toMatchObject({ balance: 9_900, pendingReward: { roundId: won, amount: 90 } });
     const update = once(again, 'wallet:update');
-    expect(await call(again, 'reward:collect')).toEqual({ collected: 180, balance: 9_980 });
-    expect(await update).toMatchObject({ reason: 'REWARD', amount: 180 });
-    expect(await call(again, 'reward:collect')).toEqual({ collected: 0, balance: 9_980 });
+    expect(await call(again, 'reward:collect')).toEqual({ collected: 90, balance: 9_990 });
+    expect(await update).toMatchObject({ reason: 'REWARD', amount: 90 });
+    expect(await call(again, 'reward:collect')).toEqual({ collected: 0, balance: 9_990 });
     expect((await call(again, 'game:request-state')).pendingReward).toBeNull();
     expect(await ledgerMismatches()).toEqual([]);
   });

@@ -82,12 +82,23 @@ test('a full round: two players, one result, bet, cancel, take', async ({ browse
   for (const page of [a, b]) {
     expect(await blinks(page)).toBe('infinite'); // its own colour and dark green
     await expect(stone(page)).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Prev Bet' })).toHaveClass(/blink/);
   }
+  await expect(b.getByRole('button', { name: 'Prev Bet' })).toHaveClass(/blink/);
+  await expect(a.getByRole('button', { name: 'Prev Bet' })).not.toHaveClass(/blink/); // only Take blinks after a win
+  // The other nine numbers lose their green and their amounts as soon as the wheel stops.
+  await expect(a.getByTestId(/^knob-/)).toHaveText(number);
+  await expect(a.locator('.table span.serif')).toHaveText('100');
   await expect(take).toHaveClass(/blink/); // blinking
   // Not taken: nothing is paid, and both keep blinking in the next round.
-  await expect(status(a)).toHaveText(/^Please Bet to Start Game/, { timeout: 15_000 });
+  await expect(status(a)).toHaveText('Please press Take to collect your win first.', { timeout: 15_000 });
+  // No number takes a bet until the win is taken, by touch, by key or with Prev Bet.
+  await a.getByRole('button', { name: /^Number 1,/ }).click();
+  await a.keyboard.press('2');
+  await expect(a.getByRole('button', { name: 'Prev Bet' })).not.toHaveClass(/blink/);
+  await a.getByRole('button', { name: 'Prev Bet' }).click();
+  await a.waitForTimeout(1000);
   expect(await score(a)).toBe(49_000);
+  await expect(a.getByLabel('Total bet 0', { exact: true })).toBeVisible();
   await expect(take).toHaveClass(/blink/);
   expect(await blinks(a)).toBe('infinite');
   // A bet stops the winning number, Prev Bet and the stone.
@@ -105,9 +116,14 @@ test('a full round: two players, one result, bet, cancel, take', async ({ browse
   await take.click();
   await expect.poll(takeSounds).toBe(1); // the chime and the coins being counted
   await expect(take).not.toHaveClass(/blink/);
+  await expect(a.getByRole('button', { name: 'Prev Bet' })).toHaveClass(/blink/);
   await expect(a.getByTestId(/^knob-/)).toHaveText(number);
   await expect.poll(() => score(a)).toBe(49_000 + reward);
   await expect.poll(() => score(b)).toBe(50_000);
+  await a.getByRole('button', { name: /^Number 1,/ }).click(); // taken: bets are open again
+  await expect.poll(() => score(a)).toBe(49_000 + reward - 1);
+  await a.getByRole('button', { name: 'Cancel Bet', exact: true }).click();
+  await expect.poll(() => score(a)).toBe(49_000 + reward);
 
   await a.reload();
   await expect.poll(() => score(a), { timeout: 15_000 }).toBe(49_000 + reward);

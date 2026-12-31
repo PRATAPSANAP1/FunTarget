@@ -14,7 +14,7 @@ import { PictureWheel } from './PictureWheel';
 import { clickSound, increaseSound, moneySound, takeSound, tickSound, winSound } from './sound';
 import { useT } from '../lib/i18n';
 import { pictureAngle, type Spin } from './spin';
-import { addChip, betOk, cancelBet, collect, confirmedByNumber, enterRoom, exitRoom, placeBet, repeatBet, serverNow, sum, useGame } from './store';
+import { addChip, betOk, cancelBet, collect, confirmedByNumber, enterRoom, exitRoom, placeBet, repeatBet, serverNow, sum, TAKE_FIRST, useGame } from './store';
 
 const STATUS: Record<RoundStatus, string> = {
   WAITING: 'Waiting for players',
@@ -162,6 +162,8 @@ function Table() {
   const calling = lastWinner !== undefined && !repeating && !!round && round.status !== 'SPINNING' && (winner !== null || total === 0);
   const lost = winner !== null && outcome?.reward === 0;
   const stopped = winner !== null;
+  // A win waits for Take, or is about to: the wheel is on a number of this player and the server's word is on its way. Only Take blinks then, not Prev Bet.
+  const takeFirst = !!g.pendingReward || (stopped && !outcome && !!placed[winner]);
   useEffect(() => {
     if (stopped) setChosen(false);
   }, [stopped]);
@@ -238,6 +240,7 @@ function Table() {
   const GAME_OVER = 'Game Over. Press PrevBetOK Button or Make Bet';
   const CHOOSE = 'You can either make Bet or Press BETOK Button';
   const prompt = (r: Round) => {
+    if (r.status === 'BETTING_OPEN' && g.pendingReward) return TAKE_FIRST;
     if (r.status === 'BETTING_OPEN') return ready ? CHOOSE : gameOver ? GAME_OVER : `${STATUS.BETTING_OPEN} Minimum Bet=${Math.max(late ? LATE_MIN_BET : MIN_BET, r.chips[0] ?? 0)}`;
     if (r.status === 'BETTING_LOCKED' && total > 0) return 'Your Bet Has Been Accepted.';
     return STATUS[r.status];
@@ -328,7 +331,7 @@ function Table() {
       <button className={`hit at ${picking ? 'lit' : ''}`} style={at(645, 396, 146, 34)} aria-label="Cancel Specific Bet" aria-pressed={picking} disabled={!canCancel} onClick={() => setPicking(!picking)} />
       {ready && <img className="at pointer-events-none max-w-none" style={at(851, 391, 109, 27)} src={betOkArt} alt="" draggable={false} />}
       <button
-        className={`hit at right ${calling && !ready ? 'blink' : flash ? 'flash' : ''}`}
+        className={`hit at right ${calling && !ready && !takeFirst ? 'blink' : flash ? 'flash' : ''}`}
         style={{ ...at(854, 386, 106, 34), '--lit': `url(${ready ? betOkLitArt : prevBetLitArt})` } as CSSProperties}
         onAnimationEnd={() => setFlash(false)}
         aria-label={ready ? 'Bet Ok' : 'Prev Bet'}
@@ -345,7 +348,7 @@ function Table() {
 
       <div role="group" aria-label="Numbers">
         {NUMBERS.map((n, i) => {
-          const amount = (placed[n] ?? 0) + (draft[n] ?? 0);
+          const amount = stopped && n !== winner ? 0 : (placed[n] ?? 0) + (draft[n] ?? 0); // once the wheel stops, only the winning number keeps its bet
           const win = calling && lastWinner === n;
           return (
             <div key={n}>

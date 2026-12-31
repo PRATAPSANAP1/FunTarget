@@ -35,7 +35,7 @@ A round waits while its room is empty. All durations come from the round's own f
 ## Money rules
 
 - `changeBalance` is the only code that changes a balance. It writes a ledger row in the same transaction.
-- A reward is paid only when the player presses Take (`collectRewards`). Until then it waits in `game_history` with no `collected_at`.
+- A reward is paid only when the player presses Take (`collectRewards`). Until then it waits in `game_history` with no `collected_at`, and the player's new bets are refused with `WIN_NOT_TAKEN`.
 - Points sent to another player leave the sender's wallet at once and wait in `point_transfers`. Moving the row out of `PENDING` decides who gets them, so only one of receive, reject and cancel can win.
 - `wallet_transactions.reference` is unique (`bet:<id>`, `reward:<round>:<user>`), so a repeat aborts instead of paying twice.
 - A bet takes a shared lock on its round. Closing the round needs an exclusive one, so it waits for bets in flight and none can slip in after.

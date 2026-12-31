@@ -79,6 +79,7 @@ async function simulate(i: number) {
     s.on('game:round-start', async (e) => {
       latency.delivery!.push(Date.now() - e.serverTime);
       await new Promise((r) => setTimeout(r, rand(4000)));
+      await timed('take', () => call(s, 'reward:collect')); // no bets are taken while a win waits
       for (let b = 0; b < 1 + rand(3); b++) {
         const selections = [...new Set([rand(10), rand(10), rand(10)])].map((number) => ({ number, amount: [1, 5, 10, 50][rand(4)]! }));
         const quote: any = await timed('place', () => call(s, 'bet:place', { roundId: e.round.id, selections, idempotencyKey: crypto.randomUUID() }));

@@ -19,6 +19,7 @@ export const WORDS: Record<string, Words> = {
   'Game Over. Press PrevBetOK Button or Make Bet': { mr: 'गेम ओव्हर. PrevBetOK बटण दाबा किंवा बेट लावा', hi: 'गेम ओवर. PrevBetOK बटन दबाएं या बेट लगाएं', gu: 'ગેમ ઓવર. PrevBetOK બટન દબાવો અથવા બેટ લગાવો' },
   'Your previous bet will be placed when betting opens.': { mr: 'बेटिंग सुरू झाल्यावर तुमची मागील बेट लावली जाईल.', hi: 'बेटिंग शुरू होने पर आपकी पिछली बेट लगाई जाएगी.', gu: 'બેટિંગ શરૂ થતાં તમારી અગાઉની બેટ લગાવાશે.' },
   'Congratulations!!! You Win.': { mr: 'अभिनंदन!!! तुम्ही जिंकलात.', hi: 'बधाई हो!!! आप जीत गए.', gu: 'અભિનંદન!!! તમે જીત્યા.' },
+  'Please press Take to collect your win first.': { mr: 'आधी तुमची जिंकलेली रक्कम घेण्यासाठी Take दाबा.', hi: 'पहले अपनी जीत लेने के लिए Take दबाएं.', gu: 'પહેલા તમારી જીત લેવા માટે Take દબાવો.' },
   'Chosen by admin.': { mr: 'अ‍ॅडमिनने निवडले.', hi: 'एडमिन ने चुना.', gu: 'એડમિને પસંદ કર્યું.' },
   'Number {0}': { mr: 'नंबर {0}', hi: 'नंबर {0}', gu: 'નંબર {0}' },
   'Tap a number to cancel it': { mr: 'रद्द करण्यासाठी नंबर दाबा', hi: 'रद्द करने के लिए नंबर दबाएं', gu: 'રદ કરવા નંબર દબાવો' },
