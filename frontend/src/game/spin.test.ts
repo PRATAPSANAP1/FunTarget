@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BALL_CYCLE, BALL_STEP, BallMotion, pictureAngle, spinClicks, spinProgress, wheelAngle } from './spin';
+import { BALL_CYCLE, BALL_STEP, BallMotion, pictureAngle, spinProgress, wheelAngle } from './spin';
 
 const mod = (a: number) => ((a % 360) + 360) % 360;
 
@@ -22,14 +22,6 @@ describe('wheel motion', () => {
     const d = (t: number) => (spinProgress(t + 1e-5) - spinProgress(t)) / 1e-5;
     expect(d(0.0599)).toBeCloseTo(d(0.0601), 1);
     expect(d(0.4999)).toBeCloseTo(d(0.5001), 1);
-  });
-  it('clicks fast at full speed, then slower and slower until it stops', () => {
-    const clicks = spinClicks(18 * 360 + 72, 8);
-    const gaps = clicks.slice(1).map((t, i) => t - clicks[i]!);
-    expect(Math.min(...gaps)).toBeGreaterThan(0.044);
-    expect(gaps[40]!).toBeLessThan(0.07);
-    expect(gaps.at(-1)!).toBeGreaterThan(0.2);
-    expect(clicks.at(-1)!).toBeLessThan(8);
   });
   it('turns the ball from any picture to the chosen one', () => {
     for (const from of [1, 2, 3, 4])

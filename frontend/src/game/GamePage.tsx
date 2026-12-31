@@ -8,7 +8,7 @@ import { coins } from '../lib/format';
 import type { Round, RoundStatus } from '../lib/types';
 import { Field, goLandscape, Stage, TablePicture } from '../ui/Stage';
 import { PictureWheel } from './PictureWheel';
-import { clickSound, takeSound, tickSound, winSound } from './sound';
+import { clickSound, increaseSound, moneySound, takeSound, tickSound, winSound } from './sound';
 import { useT } from '../lib/i18n';
 import { pictureAngle, type Spin } from './spin';
 import { addChip, betOk, cancelBet, collect, confirmedByNumber, enterRoom, exitRoom, placeBet, repeatBet, serverNow, sum, useGame } from './store';
@@ -183,8 +183,11 @@ function Table() {
 
   const tap = useCallback(
     (n: number) => {
+      if (!picking) {
+        if (addChip(n)) increaseSound();
+        return;
+      }
       if (open) clickSound();
-      if (!picking) return void addChip(n);
       setPicking(false);
       void cancelBet(n);
     },
@@ -200,7 +203,7 @@ function Table() {
     const more = () => {
       if (!addChip(n)) return; // betting closed, or a limit was reached
       held.current = true;
-      clickSound();
+      increaseSound();
       holding.current = setTimeout(more, REPEAT_MS);
     };
     holding.current = setTimeout(more, HOLD_MS);
@@ -261,7 +264,7 @@ function Table() {
     void exitRoom().then(() => navigate('/menu', { replace: true }));
   };
   const pickChip = (chip: number) => {
-    clickSound();
+    moneySound();
     useGame.setState({ chip });
     setChosen(true);
   };

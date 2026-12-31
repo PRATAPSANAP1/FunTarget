@@ -110,7 +110,7 @@ export function PictureWheel({ spin, resting, restingBall, now }: { spin: Spin |
       if (spin && time < spin.endsAt) frame = requestAnimationFrame(draw);
     };
     draw();
-    const quiet = spin && now() < spin.endsAt ? spinSound(motion.current!.total, spin.startsAt, spin.endsAt, now) : undefined;
+    const quiet = spin && now() < spin.endsAt ? spinSound(spin.endsAt, now) : undefined;
     return () => {
       cancelAnimationFrame(frame);
       quiet?.();

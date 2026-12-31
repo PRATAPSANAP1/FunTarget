@@ -33,22 +33,6 @@ export function spinDistance(fromAngle: number, finalAngle: number, turns: numbe
 
 export const wheelAngle = (from: number, final: number, turns: number, t: number) => from + spinDistance(from, final, turns) * spinProgress(t);
 
-const WALL = 18; // degrees between the walls of the numbers and signs; a resting wheel has one 9 degrees away
-const CLICK_GAP = 0.045; // seconds. Closer clicks would run together into a buzz
-
-/** When a wall of the wheel passes the pointer, in seconds from the start of a spin over `total` degrees. */
-export function spinClicks(total: number, seconds: number): number[] {
-  const out: number[] = [];
-  const STEP = 0.001;
-  let passed = 0;
-  for (let t = STEP; t < seconds; t += STEP) {
-    const walls = Math.floor((total * spinProgress(t / seconds)) / WALL + 0.5);
-    if (walls > passed && t - (out.at(-1) ?? -1) >= CLICK_GAP) out.push(t);
-    passed = walls;
-  }
-  return out;
-}
-
 export interface Spin {
   /** Round id: a new key starts a new spin. */
   key: string;
@@ -62,8 +46,6 @@ export interface Spin {
 /** Remembers where the wheel rests between rounds and follows the current spin. */
 export class WheelMotion {
   angle = 0;
-  /** Degrees the current spin turns in all. */
-  total = 0;
   private from = 0;
   private key = '';
 
@@ -75,7 +57,6 @@ export class WheelMotion {
     }
     const duration = spin.endsAt - spin.startsAt;
     const turns = reducedMotion ? 0 : Math.max(2, Math.round(duration / 444));
-    this.total = -spinDistance(this.from, spin.finalAngle, turns);
     return (this.angle = wheelAngle(this.from, spin.finalAngle, turns, (now - spin.startsAt) / duration));
   }
 }

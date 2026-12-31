@@ -151,7 +151,7 @@ test('one clock runs from 59 to 0: it ticks, flashes from 14 to 10, and the whee
   // Counts the clock's ticks: each plays a short recording.
   await page.addInitScript(() => {
     (window as any).sounds = 0;
-    // The wheel's own sound is one recording as long as the spin.
+    // The wheel's own sound is one recording: 8 seconds of turning, then a chime.
     const play = AudioBufferSourceNode.prototype.start;
     (window as any).spins = [];
     AudioBufferSourceNode.prototype.start = function (...a) {
@@ -197,7 +197,8 @@ test('one clock runs from 59 to 0: it ticks, flashes from 14 to 10, and the whee
   expect(spins.length).toBeGreaterThan(0);
   expect(spins.length).toBeLessThan(4);
   for (const s of spins) {
-    expect(s.seconds).toBeCloseTo(8, 1);
+    expect(s.seconds).toBeGreaterThan(8);
+    expect(s.seconds).toBeLessThan(9);
     expect(s.peak).toBeGreaterThan(0.2);
     expect(s.peak).toBeLessThan(1); // not distorted
   }
