@@ -51,7 +51,7 @@ function ballPainter(canvas: HTMLCanvasElement, art: HTMLImageElement) {
 }
 
 /** Inside the pictured rim: the numbered ring turning clockwise, and the centre ball turning sideways. In front, the coins and chest. */
-export function PictureWheel({ spin, resting, restingBall, now, blink }: { spin: Spin | null; resting: number; restingBall: number; now: () => number; blink: boolean }) {
+export function PictureWheel({ spin, resting, restingBall, now }: { spin: Spin | null; resting: number; restingBall: number; now: () => number }) {
   const rotor = useRef<HTMLDivElement>(null);
   const blur = useRef<HTMLImageElement>(null);
   const ball = useRef<HTMLCanvasElement>(null);
@@ -125,7 +125,7 @@ export function PictureWheel({ spin, resting, restingBall, now, blink }: { spin:
             <img src={wheelArt} alt="" draggable={false} />
             <img ref={blur} src={blurArt} alt="" draggable={false} style={{ opacity: 0 }} />
           </div>
-          <div className={`ball3d ${blink ? 'calling' : ''}`}>
+          <div className="ball3d">
             <canvas ref={ball} width={BALL} height={BALL} data-testid="ball" />
           </div>
         </div>

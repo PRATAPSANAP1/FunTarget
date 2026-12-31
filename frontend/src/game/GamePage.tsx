@@ -6,7 +6,7 @@ import bannerArt from '../assets/banner-lit.webp';
 import tableArt from '../assets/table.webp';
 import { coins } from '../lib/format';
 import type { Round, RoundStatus } from '../lib/types';
-import { goLandscape, Stage, TablePicture } from '../ui/Stage';
+import { Field, goLandscape, Stage, TablePicture } from '../ui/Stage';
 import { PictureWheel } from './PictureWheel';
 import { clickSound, takeSound, tickSound, winSound } from './sound';
 import { useT } from '../lib/i18n';
@@ -92,8 +92,8 @@ function Countdown() {
   }, [end, cycle]);
   return (
     <>
-      {left <= HURRY.from && left >= HURRY.to && <span className="hurry at" style={at(19, 172, 184, 42)} data-testid="hurry" />}
-      <span className="at text font-led whitespace-pre [word-spacing:.35em]" style={at(28, 180, 165, 26, 18)} role="timer" aria-label={`${left} seconds left`}>
+      {left <= HURRY.from && left >= HURRY.to && <span className="hurry" data-testid="hurry" />}
+      <span className="text clock" role="timer" aria-label={`${left} seconds left`}>
         {Math.floor(left / 60)} : {String(left % 60).padStart(2, '0')}
       </span>
     </>
@@ -154,7 +154,7 @@ function Table() {
   useEffect(() => {
     if (won) winSound();
   }, [won]);
-  // From the moment the wheel stops, the winning number, Prev Bet and the wheel's centre blink until the player bets or the wheel turns again.
+  // From the moment the wheel stops, the winning number, Prev Bet and the stone at the top of the wheel blink until the player bets or the wheel turns again.
   const lastWinner = winner ?? g.recent[0]?.winningNumber;
   const calling = lastWinner !== undefined && !repeating && !!round && round.status !== 'SPINNING' && (winner !== null || total === 0);
   const lost = winner !== null && outcome?.reward === 0;
@@ -269,7 +269,8 @@ function Table() {
 
   return (
     <div className="table art" style={{ backgroundImage: `url(${tableArt})` }}>
-      <PictureWheel key={g.room!.id} spin={spin} resting={(g.recent[0]?.winningNumber ?? 0) * 36} restingBall={pictureAngle(g.recent[0]?.picture ?? 4)} now={serverNow} blink={calling} />
+      <PictureWheel key={g.room!.id} spin={spin} resting={(g.recent[0]?.winningNumber ?? 0) * 36} restingBall={pictureAngle(g.recent[0]?.picture ?? 4)} now={serverNow} />
+      {calling && <span className="stone at" style={at(473.2, 32.8, 10.4, 14.2)} data-testid="stone" aria-hidden />}
 
       <img className="at banner" style={at(315, 350, 340, 90)} src={bannerArt} alt="" draggable={false} />
       <div aria-hidden>
@@ -278,20 +279,28 @@ function Table() {
         ))}
       </div>
 
-      <output className="at text fat" style={at(28, 64, 165, 23, 21)} aria-label={`Score ${coins(score)}`}>
-        {score.toFixed(2)}
-      </output>
-      <Countdown />
-      <output className="at text fat" style={at(772, 66, 163, 23, 21)} aria-label={`Winner ${coins(reward)}`}>
-        {reward}
-      </output>
-      <ol className="at fat grid grid-cols-10" style={at(769, 185, 168, 25)} aria-label="Last ten winning numbers, newest last">
-        {Array.from({ length: 10 }, (_, i) => g.recent[9 - i]).map((r, i) => (
-          <li key={r?.roundId ?? i} className="text" style={{ '--s': 17 } as CSSProperties}>
-            {r?.winningNumber}
-          </li>
-        ))}
-      </ol>
+      <Field name="score">
+        <output className="text fat" aria-label={`Score ${coins(score)}`}>
+          {score.toFixed(2)}
+        </output>
+      </Field>
+      <Field name="time">
+        <Countdown />
+      </Field>
+      <Field name="winner">
+        <output className="text fat" aria-label={`Winner ${coins(reward)}`}>
+          {reward}
+        </output>
+      </Field>
+      <Field name="last">
+        <ol className="fat last" aria-label="Last ten winning numbers, newest last">
+          {Array.from({ length: 10 }, (_, i) => g.recent[9 - i]).map((r, i) => (
+            <li key={r?.roundId ?? i} className="text">
+              {r?.winningNumber}
+            </li>
+          ))}
+        </ol>
+      </Field>
 
       <div role="radiogroup" aria-label="Chip value">
         {CHIPS.map(([v, x]) => (
@@ -331,20 +340,21 @@ function Table() {
       <div role="group" aria-label="Numbers">
         {NUMBERS.map((n, i) => {
           const amount = (placed[n] ?? 0) + (draft[n] ?? 0);
+          const win = calling && lastWinner === n;
           return (
             <div key={n}>
               {amount > 0 && (
-                <>
-                  <span className="at text serif" style={at(padX(i) - 24, 446, 48, 19, 17)}>
-                    {amount}
-                  </span>
-                  <span className="at" style={{ ...at(padX(i) - 24, 465.5, 48, 38), backgroundImage: `url(${greenArt})`, backgroundSize: '1000% 100%', backgroundPosition: `${(i / 9) * 100}% 0` }} />
-                </>
-              )}
-              {(amount > 0 || (calling && lastWinner === n)) && (
-                <span className={`knob at text serif ${calling && lastWinner === n ? 'win' : ''}`} style={at(padX(i) - 17, 471.7, 34, 25.5, 19)} data-testid={`knob-${n}`} aria-hidden>
-                  {n}
+                <span className="at text serif" style={at(padX(i) - 24, 446, 48, 19, 17)}>
+                  {amount}
                 </span>
+              )}
+              {(amount > 0 || win) && (
+                <>
+                  <span className={`at ${win ? 'win' : ''}`} style={{ ...at(padX(i) - 24, 465.5, 48, 38), backgroundImage: `url(${greenArt})`, backgroundSize: '1000% 100%', backgroundPosition: `${(i / 9) * 100}% 0` }} />
+                  <span className={`knob at text serif ${win ? 'win' : ''}`} style={at(padX(i) - 17, 471.7, 34, 25.5, 19)} data-testid={`knob-${n}`} aria-hidden>
+                    {n}
+                  </span>
+                </>
               )}
               <button
                 className="hit at"

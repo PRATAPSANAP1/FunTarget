@@ -5,7 +5,7 @@
 
 @font-face {
   font-family: 'DSEG7';
-  src: url('dseg/fonts/DSEG7-Classic/DSEG7Classic-Regular.woff2') format('woff2');
+  src: url('dseg/fonts/DSEG7-Classic/DSEG7Classic-Bold.woff2') format('woff2');
   font-display: swap;
 }
 
@@ -118,6 +118,12 @@ button:not(:disabled), a, select { cursor: pointer; }
 .menu .authentic:is(:hover, :focus-visible) > * { animation: none; }
 @keyframes authentic { 0% { opacity: 1; } 60%, 100% { opacity: 0; } }
 .menu .hot { border-radius: calc(12 * var(--v)); }
+/* The drawn buttons are small on a phone, so a finger may also land around them. */
+.menu .hot::after { content: ''; position: absolute; inset: calc(-20 * var(--v)) calc(-32 * var(--v)); }
+.menu .hot.low::after { top: calc(-50 * var(--v)); }
+/* The faint yellow light around a pressed text. */
+.menu .glow { pointer-events: none; animation: glow 1.6s ease-out both; }
+@keyframes glow { 0%, 50% { opacity: 1; } 100% { opacity: 0; } }
 .menu .hot:is(:hover, :focus-visible) { backdrop-filter: brightness(1.35); }
 .menu .popup .hot { border-radius: calc(20 * var(--v)); }
 .menu .result { display: flex; align-items: center; justify-content: center; color: #ff0f0f; font-size: max(calc(20 * var(--v)), 10px); white-space: nowrap; }
@@ -151,6 +157,11 @@ button:not(:disabled), a, select { cursor: pointer; }
 .table { position: relative; --tw: min(100cqw, 240cqh); --th: min(100cqh, 66.667cqw); width: var(--tw); height: var(--th); --px: calc(var(--tw) / 960); --py: calc(var(--th) / 540); --p: min(var(--px), var(--py)); overflow: hidden; }
 .at { position: absolute; left: calc(var(--x) * var(--px)); top: calc(var(--y) * var(--py)); width: calc(var(--w) * var(--px)); height: calc(var(--h) * var(--py)); }
 .text { display: flex; align-items: center; justify-content: center; white-space: nowrap; line-height: 1; color: #3b1512; font-size: calc(var(--s, 20) * var(--p)); }
+.field { --fy: min(var(--py), calc(var(--px) * .8205)); height: calc(var(--h) * var(--fy)); }
+.field > .text { position: absolute; inset: 0; font-size: calc(21 * var(--fy)); }
+.field > .clock { font-family: var(--font-led); font-size: calc(15 * var(--fy)); -webkit-text-stroke: calc(.7 * var(--fy)) currentColor; white-space: pre; word-spacing: .3em; transform: scaleX(1.75); }
+.field > .last { position: absolute; inset: 0 7.5% 0 8%; display: grid; grid-template-columns: repeat(10, 1fr); }
+.last .text { font-size: calc(17 * var(--fy)); }
 .fat { font-family: 'Abril Fatface', 'Bodoni MT Black', serif; }
 .serif { font-family: 'Times New Roman', Tinos, serif; font-weight: 700; }
 .hit { border-radius: calc(12 * var(--p)); }
@@ -159,10 +170,10 @@ button:not(:disabled), a, select { cursor: pointer; }
 .hit:disabled { cursor: not-allowed; }
 .hit.lit { animation: lit .6s ease-in-out infinite alternate; }
 @keyframes lit { to { box-shadow: inset 0 0 calc(10 * var(--p)) #ffe08a, 0 0 calc(14 * var(--p)) #ffd76a; } }
-/* The red part of a pictured button turns yellow, not its gold frame: Take after a win and Prev Bet after the wheel stops keep
+/* The red part of a pictured button turns faint yellow, not its gold frame: Take after a win and Prev Bet after the wheel stops keep
    blinking, Bet Ok flashes when pressed. The shapes follow the red in the table picture, and the
    label is written again in dark red, as the picture's white one cannot be read on yellow. */
-.blink::before, .flash::before { content: attr(aria-label); position: absolute; inset: 0; display: grid; place-items: center; padding-top: calc(2.4 * var(--p)); font: 600 calc(13.4 * var(--p)) 'Segoe UI', Roboto, 'Open Sans', Arial, sans-serif; line-height: 1; white-space: nowrap; color: #8a0000; background: #ffe000; clip-path: polygon(4.7% 29.7%, 85.3% 29.7%, 89.5% 36.3%, 91.4% 52.7%, 90.4% 66.2%, 88% 74.8%, 85.3% 78.4%, 13.7% 78.4%, 9.6% 63.2%, 6.6% 46.6%); animation: blink .7s steps(1) infinite; pointer-events: none; }
+.blink::before, .flash::before { content: attr(aria-label); position: absolute; inset: 0; display: grid; place-items: center; padding-top: calc(2.4 * var(--p)); font: 600 calc(13.4 * var(--p)) 'Segoe UI', Roboto, 'Open Sans', Arial, sans-serif; line-height: 1; white-space: nowrap; color: #8a0000; background: #fff2a0; clip-path: polygon(4.7% 29.7%, 85.3% 29.7%, 89.5% 36.3%, 91.4% 52.7%, 90.4% 66.2%, 88% 74.8%, 85.3% 78.4%, 13.7% 78.4%, 9.6% 63.2%, 6.6% 46.6%); animation: blink .7s steps(1) infinite; pointer-events: none; }
 .blink.right::before, .flash.right::before { clip-path: polygon(14.3% 28.7%, 86% 28.9%, 89.9% 44%, 93% 57.6%, 95.5% 77.2%, 14.7% 77.2%, 11.2% 71%, 9.1% 60%, 8.7% 52.7%, 9.4% 41.7%, 11.6% 32.4%); }
 .flash::before { animation: blink .3s steps(1) 3 both; }
 @keyframes blink { 0% { opacity: 1; } 50%, 100% { opacity: 0; } }
@@ -178,19 +189,17 @@ button:not(:disabled), a, select { cursor: pointer; }
 .wheel > div { position: relative; }
 /* Covers the hub's own star and chest; the light on it stays still while the pictures turn. */
 .ball3d { position: absolute; left: 29.42%; top: 29.48%; width: 41.05%; height: 41.05%; border-radius: 50%; overflow: hidden; }
-/* Blinks with the winning number while the table waits for a bet. */
-.ball3d.calling { animation: calling 1s steps(1) infinite; }
-@keyframes calling { 0% { filter: brightness(1.35); box-shadow: 0 0 0 calc(2.5 * var(--p)) #ffe600, 0 0 calc(12 * var(--p)) calc(5 * var(--p)) #ffe600; } 50%, 100% { filter: none; box-shadow: none; } }
+/* The stone at the top of the wheel, over the winning number. It blinks red with that number while the table waits for a bet. */
+.stone { border-radius: 50% 50% 50% 50% / 42% 42% 58% 58%; background: radial-gradient(circle at 42% 30%, #ffd0c8, #ff2a1a 30%, #e00000 62%, #7a0000); box-shadow: 0 0 calc(5 * var(--p)) calc(1.5 * var(--p)) #ff1a00; animation: blink 1s steps(1) infinite; pointer-events: none; }
 .ball3d canvas { display: block; width: 100%; height: 100%; }
 .ball3d::after { content: ''; position: absolute; inset: 0; border-radius: 50%; background: radial-gradient(circle at 50% 42%, #0000 62%, #2a120066 82%, #1a0a00cc 100%); }
 /* The lights around the time field, flashing in the last seconds before the numbers run out. */
-.hurry { border-radius: calc(9 * var(--p)); animation: hurry 1s steps(1) infinite; pointer-events: none; }
+.hurry { position: absolute; inset: 0; border-radius: calc(9 * var(--p)); animation: hurry 1s steps(1) infinite; pointer-events: none; }
 @keyframes hurry { 0% { box-shadow: 0 0 calc(3 * var(--p)) calc(2 * var(--p)) #ffe600; } 50% { box-shadow: none; } }
-/* Inside a number's knob, within its gold rim: dark green while there is a bet on it. The winning number blinks red and
-   dark green, both white in the middle, until the player bets or the wheel turns again. */
+/* Inside a number's knob, within its gold rim: dark green while there is a bet on it. The winning number blinks between
+   its colour in the table picture and dark green until the player bets or the wheel turns again. */
 .knob { border-radius: 50%; color: #fff; text-shadow: calc(1 * var(--p)) calc(1 * var(--p)) calc(1 * var(--p)) #000a; background: radial-gradient(closest-side, #0a6b1c, #064d12 70%, #023a0b); pointer-events: none; }
-.knob.win { --red: radial-gradient(closest-side, #fff 12%, #f00000 72%, #d80000); --green: radial-gradient(closest-side, #fff 12%, #0a6b1c 72%, #024a10); text-shadow: 0 0 calc(2 * var(--p)) #000, 0 0 calc(2 * var(--p)) #000, calc(1 * var(--p)) calc(1 * var(--p)) calc(1 * var(--p)) #000; background: var(--green); animation: knob 1s steps(1) infinite; }
-@keyframes knob { 0% { background: var(--red); } 50%, 100% { background: var(--green); } }
+.win { animation: blink 1s steps(1) infinite; pointer-events: none; }
 /* The Fun Target sign: its yellow letters on dark red fade slowly in and out over the white ones on red in the table picture. */
 .banner { max-width: none; opacity: 0; animation: banner 1.2s ease-in-out infinite alternate; pointer-events: none; }
 @keyframes banner { 0%, 15% { opacity: 0; } 85%, 100% { opacity: 1; } }

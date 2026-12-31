@@ -69,10 +69,10 @@ test('a full round: two players, one result, bet, cancel, take', async ({ browse
   const take = a.getByRole('button', { name: 'Take' });
   await expect(b.getByTestId(/^knob-/)).toHaveText(number); // only the winning knob blinks
   const blinks = (page: Page) => page.getByTestId(`knob-${number}`).evaluate((el) => getComputedStyle(el).animationName === 'none' ? 'no' : getComputedStyle(el).animationIterationCount);
-  const ball = (page: Page) => page.getByTestId('ball').locator('..');
+  const stone = (page: Page) => page.getByTestId('stone'); // red, at the top of the wheel
   for (const page of [a, b]) {
-    expect(await blinks(page)).toBe('infinite'); // red and green
-    await expect(ball(page)).toHaveClass(/calling/);
+    expect(await blinks(page)).toBe('infinite'); // its own colour and dark green
+    await expect(stone(page)).toBeVisible();
     await expect(page.getByRole('button', { name: 'Prev Bet' })).toHaveClass(/blink/);
   }
   await expect(take).toHaveClass(/blink/); // blinking
@@ -81,10 +81,10 @@ test('a full round: two players, one result, bet, cancel, take', async ({ browse
   expect(await score(a)).toBe(49_000);
   await expect(take).toHaveClass(/blink/);
   expect(await blinks(a)).toBe('infinite');
-  // A bet stops the winning number, Prev Bet and the wheel's centre.
-  await expect(ball(b)).toHaveClass(/calling/);
+  // A bet stops the winning number, Prev Bet and the stone.
+  await expect(stone(b)).toBeVisible();
   await b.getByRole('button', { name: new RegExp(`^Number ${number},`) }).click();
-  await expect(ball(b)).not.toHaveClass(/calling/);
+  await expect(stone(b)).toHaveCount(0);
   await expect(b.getByRole('button', { name: 'Bet Ok' })).not.toHaveClass(/blink/);
   expect(await blinks(b)).toBe('no');
   await expect.poll(() => score(b)).toBe(49_999);
@@ -136,7 +136,7 @@ test('the wheel turns and stops on the winning number', async ({ page }) => {
   expect((await angle()) - before).toBeGreaterThan(90); // clockwise
   const ball = () => page.getByTestId('ball').getAttribute('data-angle').then(Number);
   const turned = await ball();
-  await expect(page.locator('.calling, .knob, .right.blink')).toHaveCount(0); // nothing blinks while it turns
+  await expect(page.locator('.stone, .knob, .right.blink')).toHaveCount(0); // nothing blinks while it turns
   await page.waitForTimeout(200);
   expect(await ball()).not.toBe(turned); // the centre ball turns by itself
   await expect(status(page)).toHaveText(/^Number \d$/, { timeout: 15_000 });
@@ -294,12 +294,32 @@ test('the page after login: points, only Fun Target, point transfer form, settin
   await expect(page).toHaveURL(/fairness$/);
   await page.getByRole('link', { name: 'Back to games' }).click();
   await page.getByRole('button', { name: 'Refresh' }).click();
+  await expect(page.locator('.result')).toHaveText('Please Wait...');
+  await expect(page.locator('.glow')).toBeVisible();
   await expect(page.getByRole('status').filter({ hasText: 'OK' })).toBeVisible();
   await page.reload();
   await expect(page.getByLabel('Logged ID')).toHaveText(name);
   await page.getByRole('button', { name: 'Logout' }).click();
   await expect(page).toHaveURL(/login$/);
   await expect(page.getByRole('status')).toHaveText('Logged out successfully!');
+});
+
+test('Settings, Refresh and Logout work on a phone, also when the finger lands beside the text', async ({ browser }) => {
+  const page = await (await browser.newContext({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true })).newPage();
+  await register(page);
+  await page.getByRole('button', { name: 'Exit' }).click();
+  await expect(page.getByLabel('Logged ID')).toBeVisible();
+  const tapAbove = async (name: string, by: number) => {
+    const r = (await page.getByRole('button', { name, exact: true }).boundingBox())!;
+    await page.touchscreen.tap(r.x + r.width / 2, r.y - by);
+  };
+  await tapAbove('Settings', 7);
+  await page.getByRole('dialog', { name: 'Settings' }).getByRole('button', { name: 'Ok' }).tap();
+  await tapAbove('Refresh', 20);
+  await expect(page.locator('.result')).toHaveText('Please Wait...');
+  await expect(page.locator('.result')).toHaveText('OK');
+  await tapAbove('Logout', 20);
+  await expect(page).toHaveURL(/login$/);
 });
 
 test('holding a number adds chips until it is let go', async ({ page }) => {

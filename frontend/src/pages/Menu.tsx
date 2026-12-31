@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties, type Form
 import { useLocation, useNavigate } from 'react-router';
 import authenticArt from '../assets/menu/authentic.webp';
 import gameArt from '../assets/menu/fun-target.webp';
+import glowArt from '../assets/menu/glow.webp';
 import menuArt from '../assets/menu/background.webp';
 import transferArt from '../assets/menu/transfer.webp';
 import { errorMessage, get, post } from '../lib/api';
@@ -10,13 +11,13 @@ import { LANGUAGES, useLanguage, useT, type Language } from '../lib/i18n';
 import { useSession } from '../lib/session';
 import { goLandscape, leaveFullScreen, Stage } from '../ui/Stage';
 
-export const menuPictures = [menuArt, transferArt, gameArt, authenticArt];
+export const menuPictures = [menuArt, glowArt, transferArt, gameArt, authenticArt];
 
 /** Position on the 1600x738 picture. */
 const box = (x: number, y: number, w: number, h: number): CSSProperties => ({ left: `${x / 16}%`, top: `${y / 7.38}%`, width: `${w / 16}%`, height: `${h / 7.38}%` });
 
 /** A button whose picture is part of the page's own picture. */
-const Hot = ({ label, at, onClick }: { label: string; at: CSSProperties; onClick: () => void }) => <button type="button" className="hot" style={at} aria-label={label} onClick={onClick} />;
+const Hot = ({ label, at, onClick, className = '' }: { label: string; at: CSSProperties; onClick: () => void; className?: string }) => <button type="button" className={`hot ${className}`} style={at} aria-label={label} onClick={onClick} />;
 
 function Popup({ label, className, onClose, children }: { label: string; className: string; onClose: () => void; children: ReactNode }) {
   useEffect(() => {
@@ -43,6 +44,8 @@ interface Waiting {
   transferables: Transfer[];
 }
 const REFRESH_MS = 5000;
+/** Please Wait shows at least this long, so a quick answer does not look like nothing happened. */
+const WAIT_MS = 400;
 
 function PointTransfer({ onClose, onSent }: { onClose: () => void; onSent: (now: Waiting) => void }) {
   const t = useT();
@@ -154,6 +157,20 @@ export function Menu() {
   const [multiplayer, setMultiplayer] = useState(false);
   const [response, setResponse] = useState(message ?? 'OK');
   const close = useCallback(() => setPopup(null), []);
+  // The text that was pressed last lights up. The number makes a second press light it again.
+  const [lit, setLit] = useState<{ x: number; y: number; w: number; h: number; n: number } | null>(null);
+  /** A button drawn as text, which lights up when pressed. */
+  const word = (label: string, [x, y, w, h]: [number, number, number, number], onClick: () => void, className = '') => (
+    <Hot
+      label={label}
+      className={className}
+      at={box(x, y, w, h)}
+      onClick={() => {
+        setLit((last) => ({ x, y, w, h, n: (last?.n ?? 0) + 1 }));
+        onClick();
+      }}
+    />
+  );
 
   const [waiting, setWaiting] = useState<Waiting | null>(null);
   const [take, setTake] = useState(new Set<string>());
@@ -190,7 +207,7 @@ export function Menu() {
   const refresh = async () => {
     setResponse('Please Wait...');
     try {
-      await reload();
+      await Promise.all([reload(), new Promise((r) => setTimeout(r, WAIT_MS))]);
       show(await get<Waiting>('/transfers'));
       setResponse('OK');
     } catch (err) {
@@ -198,6 +215,7 @@ export function Menu() {
     }
   };
   const leave = () => {
+    setResponse('Please Wait...');
     void leaveFullScreen();
     void logout().then(() => navigate('/login', { replace: true, state: null }));
   };
@@ -234,9 +252,12 @@ export function Menu() {
             Fun Target
           </button>
 
-          <Hot label="Receive" at={box(390, 437, 118, 28)} onClick={() => void end('receive', receivables, take, 'Points received')} />
-          <Hot label="Reject receivables" at={box(619, 437, 104, 28)} onClick={() => void end('reject', receivables, take, 'Points sent back')} />
-          <Hot label="Reject transferables" at={box(1258, 437, 102, 28)} onClick={() => void end('cancel', transferables, back, 'Transfer cancelled')} />
+          {lit && <img key={lit.n} className="glow" src={glowArt} alt="" draggable={false} style={{ ...box(0, 0, 1600, 738), clipPath: `inset(${(lit.y - 14) / 7.38}% ${(1600 - lit.x - lit.w - 16) / 16}% ${Math.max(0, 738 - lit.y - lit.h - 14) / 7.38}% ${(lit.x - 16) / 16}%)` }} />}
+          {word('Update receivables', [94, 435, 162, 30], () => void refresh())}
+          {word('Receive', [390, 437, 118, 28], () => void end('receive', receivables, take, 'Points received'))}
+          {word('Reject receivables', [619, 437, 104, 28], () => void end('reject', receivables, take, 'Points sent back'))}
+          {word('Update transferables', [834, 435, 188, 30], () => void refresh())}
+          {word('Reject transferables', [1258, 437, 102, 28], () => void end('cancel', transferables, back, 'Transfer cancelled'))}
           <input type="checkbox" style={box(452, 631, 142, 21)} aria-label="Select all receivables" checked={receivables.length > 0 && receivables.every((t) => take.has(t.id))} onChange={(e) => setTake(e.target.checked ? all(receivables) : new Set())} />
           <TransferList label="Receivables" at={box(104, 482, 690, 144)} rows={receivables} picked={take} onPick={setTake} />
           <TransferList label="Transferables" at={box(834, 482, 656, 144)} rows={transferables} picked={back} onPick={setBack} />
@@ -244,8 +265,8 @@ export function Menu() {
           <p role="status" className="result" style={box(300, 666, 1000, 26)}>
             {t(response)}
           </p>
-          <Hot label="Refresh" at={box(125, 707, 108, 27)} onClick={() => void refresh()} />
-          <Hot label="Logout" at={box(1355, 705, 106, 27)} onClick={leave} />
+          {word('Refresh', [125, 707, 108, 27], () => void refresh(), 'low')}
+          {word('Logout', [1355, 705, 106, 27], leave, 'low')}
         </div>
         {popup === 'transfer' && <PointTransfer onClose={close} onSent={show} />}
         {popup === 'settings' && <Settings onClose={close} />}

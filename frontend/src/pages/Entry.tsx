@@ -6,14 +6,13 @@ import loginArt from '../assets/login/background.webp';
 import closeRedArt from '../assets/login/close-red.webp';
 import hubArt from '../assets/hub.webp';
 import logoArt from '../assets/logo.webp';
-import tableArt from '../assets/table.webp';
 import wheelArt from '../assets/wheel.webp';
 import { errorMessage, getPublic } from '../lib/api';
 import { ACCOUNT_PREFIX, accountOf } from '../lib/format';
 import { useT } from '../lib/i18n';
 import { landing, useSession } from '../lib/session';
 import type { RoomSummary } from '../lib/types';
-import { goLandscape, OpeningTable, Stage } from '../ui/Stage';
+import { goLandscape, OpeningTable, Stage, tablePictures } from '../ui/Stage';
 import { menuPictures } from './Menu';
 
 /** Where CLOSE goes when the browser will not let a page close its own tab. */
@@ -26,7 +25,7 @@ export function Entry() {
   const status = useSession((s) => s.status);
   useEffect(() => {
     // Fetched behind the logo so the next screens appear at once.
-    for (const src of [loginArt, closeRedArt, tableArt, wheelArt, hubArt, coinsArt, bannerArt]) new Image().src = src;
+    for (const src of [loginArt, closeRedArt, ...tablePictures, wheelArt, hubArt, coinsArt, bannerArt]) new Image().src = src;
     const t = setTimeout(() => setSplash(false), SPLASH_MS);
     return () => clearTimeout(t);
   }, []);
@@ -58,7 +57,7 @@ export function LoginScreen() {
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     // Fetched while the player types, so the next pages open at once.
-    for (const src of [...menuPictures, tableArt]) new Image().src = src;
+    for (const src of [...menuPictures, ...tablePictures]) new Image().src = src;
     void import('../game/GamePage').catch(() => {});
   }, []);
   if (status === 'signedIn') return <Navigate to={landing(from, !!me?.admin)} replace />;
