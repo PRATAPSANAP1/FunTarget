@@ -74,7 +74,7 @@ export class WheelMotion {
       this.from = this.angle % 360;
     }
     const duration = spin.endsAt - spin.startsAt;
-    const turns = reducedMotion ? 0 : Math.max(2, Math.round(duration / 333));
+    const turns = reducedMotion ? 0 : Math.max(2, Math.round(duration / 444));
     this.total = -spinDistance(this.from, spin.finalAngle, turns);
     return (this.angle = wheelAngle(this.from, spin.finalAngle, turns, (now - spin.startsAt) / duration));
   }
@@ -102,7 +102,7 @@ export class BallMotion {
       this.from = this.angle;
     }
     const duration = spin.endsAt - spin.startsAt;
-    const turns = reducedMotion ? 0 : Math.max(1, Math.round(duration / 1333));
+    const turns = reducedMotion ? 0 : Math.max(1, Math.round(duration / 1600));
     const distance = turns * BALL_CYCLE + ((this.from - pictureAngle(spin.picture) + BALL_CYCLE) % BALL_CYCLE);
     const angle = this.from - distance * spinProgress((now - spin.startsAt) / duration);
     return (this.angle = ((angle % BALL_CYCLE) + BALL_CYCLE) % BALL_CYCLE);

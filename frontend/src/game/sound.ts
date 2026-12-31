@@ -1,4 +1,5 @@
-/* The table's sounds, made in the browser so there is nothing to download. */
+/* The table's sounds. All are made in the browser but the tick of the clock, which is a recording. */
+import tickUrl from '../assets/tick.wav?url&no-inline'; // a file of its own: the site's rules do not let a page fetch data: addresses
 import { spinClicks, spinProgress } from './spin';
 
 let audio: AudioContext | undefined;
@@ -41,12 +42,26 @@ function note(pitch: number, volume: number, length: number, delay: number) {
   tone.stop(start + length);
 }
 
-/** A watch: the same tick every second. */
+let tick: AudioBuffer | undefined;
+let loading: Promise<void> | undefined;
+const loadTick = () =>
+  (loading ??= fetch(tickUrl)
+    .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(`tick ${r.status}`))))
+    .then((data) => context().decodeAudioData(data))
+    .then((buffer) => void (tick = buffer))
+    .catch(() => void (loading = undefined))); // the next second tries again
+
+/** The clock: the same recorded tick every second. */
 export function tickSound() {
+  if (!tick) void loadTick();
   if (document.hidden) return;
-  if (context().state !== 'running') return unlock(); // a sound queued now would play late
-  knock('square', 2400, 0.12, 0.03);
-  knock('triangle', 5200, 0.15, 0.015);
+  const ctx = context();
+  if (ctx.state !== 'running') return unlock(); // a sound queued now would play late
+  if (!tick) return;
+  const source = ctx.createBufferSource();
+  source.buffer = tick;
+  source.connect(ctx.destination);
+  source.start();
 }
 
 const play = (sound: () => void) => void context().resume().then(sound).catch(() => {});

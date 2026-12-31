@@ -24,7 +24,7 @@ describe('wheel motion', () => {
     expect(d(0.4999)).toBeCloseTo(d(0.5001), 1);
   });
   it('clicks fast at full speed, then slower and slower until it stops', () => {
-    const clicks = spinClicks(24 * 360 + 72, 8);
+    const clicks = spinClicks(18 * 360 + 72, 8);
     const gaps = clicks.slice(1).map((t, i) => t - clicks[i]!);
     expect(Math.min(...gaps)).toBeGreaterThan(0.044);
     expect(gaps[40]!).toBeLessThan(0.07);

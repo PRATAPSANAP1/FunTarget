@@ -148,18 +148,17 @@ test('the wheel turns and stops on the winning number', async ({ page }) => {
 
 test('one clock runs from 59 to 0: it ticks, flashes from 14 to 10, and the wheel runs from 0 to 52', async ({ page }) => {
   test.setTimeout(200_000);
-  // Counts sounds: every one starts an oscillator.
+  // Counts the clock's ticks: each plays a short recording.
   await page.addInitScript(() => {
-    const start = OscillatorNode.prototype.start;
     (window as any).sounds = 0;
-    OscillatorNode.prototype.start = function (...a) {
-      (window as any).sounds++;
-      return start.apply(this, a);
-    };
     // The wheel's own sound is one recording as long as the spin.
     const play = AudioBufferSourceNode.prototype.start;
     (window as any).spins = [];
     AudioBufferSourceNode.prototype.start = function (...a) {
+      if (this.buffer!.duration < 1) {
+        (window as any).sounds++;
+        return play.apply(this, a);
+      }
       const data = this.buffer!.getChannelData(0);
       (window as any).spins.push({ seconds: this.buffer!.duration, peak: data.reduce((m, v) => Math.max(m, Math.abs(v)), 0) });
       return play.apply(this, a);

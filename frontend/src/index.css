@@ -159,7 +159,9 @@ button:not(:disabled), a, select { cursor: pointer; }
 .text { display: flex; align-items: center; justify-content: center; white-space: nowrap; line-height: 1; color: #3b1512; font-size: calc(var(--s, 20) * var(--p)); }
 .field { --fy: min(var(--py), calc(var(--px) * .8205)); height: calc(var(--h) * var(--fy)); }
 .field > .text { position: absolute; inset: 0; font-size: calc(21 * var(--fy)); }
-.field > .clock { font-family: var(--font-led); font-size: calc(15 * var(--fy)); -webkit-text-stroke: calc(.7 * var(--fy)) currentColor; white-space: pre; word-spacing: .3em; transform: scaleX(1.75); }
+.field > .clock { font-family: var(--font-led); font-size: calc(13.7 * var(--fy)); letter-spacing: -.045em; word-spacing: .25em; white-space: pre; transform: translate(calc(-4.2 * var(--fy)), calc(1.1 * var(--fy))) scaleX(2); }
+/* The colon's dots are square and sit low, as in the original picture; the font's are round. */
+.clock > i { width: .2em; height: 1em; color: #0000; background: linear-gradient(#3b1512 0 0) 50% 41% / .14em .2em no-repeat, linear-gradient(#3b1512 0 0) 50% 100% / .14em .2em no-repeat; }
 .field > .last { position: absolute; inset: 0 7.5% 0 8%; display: grid; grid-template-columns: repeat(10, 1fr); }
 .last .text { font-size: calc(17 * var(--fy)); }
 .fat { font-family: 'Abril Fatface', 'Bodoni MT Black', serif; }
@@ -171,10 +173,12 @@ button:not(:disabled), a, select { cursor: pointer; }
 .hit.lit { animation: lit .6s ease-in-out infinite alternate; }
 @keyframes lit { to { box-shadow: inset 0 0 calc(10 * var(--p)) #ffe08a, 0 0 calc(14 * var(--p)) #ffd76a; } }
 /* The red part of a pictured button turns faint yellow, not its gold frame: Take after a win and Prev Bet after the wheel stops keep
-   blinking, Bet Ok flashes when pressed. The shapes follow the red in the table picture, and the
+   blinking, Bet Ok flashes when pressed. The shapes lie a little inside the red in the
+   table picture, so a red edge always parts the yellow from the gold frame, which must not seem to blink. The
    label is written again in dark red, as the picture's white one cannot be read on yellow. */
-.blink::before, .flash::before { content: attr(aria-label); position: absolute; inset: 0; display: grid; place-items: center; padding-top: calc(2.4 * var(--p)); font: 600 calc(13.4 * var(--p)) 'Segoe UI', Roboto, 'Open Sans', Arial, sans-serif; line-height: 1; white-space: nowrap; color: #8a0000; background: #fff2a0; clip-path: polygon(4.7% 29.7%, 85.3% 29.7%, 89.5% 36.3%, 91.4% 52.7%, 90.4% 66.2%, 88% 74.8%, 85.3% 78.4%, 13.7% 78.4%, 9.6% 63.2%, 6.6% 46.6%); animation: blink .7s steps(1) infinite; pointer-events: none; }
-.blink.right::before, .flash.right::before { clip-path: polygon(14.3% 28.7%, 86% 28.9%, 89.9% 44%, 93% 57.6%, 95.5% 77.2%, 14.7% 77.2%, 11.2% 71%, 9.1% 60%, 8.7% 52.7%, 9.4% 41.7%, 11.6% 32.4%); }
+.blink::before, .flash::before { content: attr(aria-label); position: absolute; inset: 0; display: grid; place-items: center; padding-top: calc(2.4 * var(--p)); font: 600 calc(13.4 * var(--p)) 'Segoe UI', Roboto, 'Open Sans', Arial, sans-serif; line-height: 1; white-space: nowrap; color: #8a0000; background: #fff2a0; clip-path: polygon(6.4% 33.5%, 85.0% 33.5%, 88.5% 39.1%, 90.1% 52.9%, 89.3% 64.4%, 87.3% 71.6%, 85.1% 74.6%, 14.3% 74.6%, 10.6% 61.0%, 7.7% 45.0%); animation: blink .7s steps(1) infinite; pointer-events: none; }
+.blink.right::before, .flash.right::before { clip-path: polygon(14.6% 32.5%, 85.4% 32.7%, 88.9% 46.3%, 91.9% 59.4%, 93.7% 73.4%, 15.0% 73.4%, 12.1% 68.2%, 10.3% 58.7%, 9.9% 52.8%, 10.5% 43.3%, 12.4% 35.5%); }
+.hit:is(.blink, .flash):not(:disabled) { background: none; }
 .flash::before { animation: blink .3s steps(1) 3 both; }
 @keyframes blink { 0% { opacity: 1; } 50%, 100% { opacity: 0; } }
 .coin::after { content: ''; position: absolute; inset: 22% 6%; border-radius: 50%; }

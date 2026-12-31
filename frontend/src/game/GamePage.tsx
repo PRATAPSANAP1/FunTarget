@@ -94,7 +94,7 @@ function Countdown() {
     <>
       {left <= HURRY.from && left >= HURRY.to && <span className="hurry" data-testid="hurry" />}
       <span className="text clock" role="timer" aria-label={`${left} seconds left`}>
-        {Math.floor(left / 60)} : {String(left % 60).padStart(2, '0')}
+        {Math.floor(left / 60)} <i>:</i> {String(left % 60).padStart(2, '0')}
       </span>
     </>
   );
