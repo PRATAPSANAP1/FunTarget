@@ -4,11 +4,11 @@ import coinsArt from '../assets/coins.webp';
 import hubArt from '../assets/hub.webp';
 import blurArt from '../assets/wheel-blur.webp';
 import wheelArt from '../assets/wheel.webp';
-import { BALL_FACES, BallMotion, blurAt, prefersReducedMotion, WheelMotion, type Spin } from './spin';
+import { BALL_FACES, BALL_STEP, BallMotion, blurAt, prefersReducedMotion, WheelMotion, type Spin } from './spin';
 
 const BALL = 440; // pixels across, in the picture and on the canvas
 
-/** Draws the centre ball turned sideways by an angle. ball.webp holds its four pictures in a row, each wrapped over half a turn. */
+/** Draws the centre ball turned sideways by an angle. ball.webp holds its four pictures in a row, each as seen from the front; only the middle BALL_STEP degrees of each are used. */
 function ballPainter(canvas: HTMLCanvasElement, art: HTMLImageElement) {
   const source = document.createElement('canvas');
   source.width = BALL * 4;
@@ -20,7 +20,7 @@ function ballPainter(canvas: HTMLCanvasElement, art: HTMLImageElement) {
   const frame = ctx.createImageData(BALL, BALL);
   const out = new Uint32Array(frame.data.buffer);
   const R = BALL / 2;
-  // For every pixel: half the width of its row on the ball, and its longitude in half turns from the left edge.
+  // For every pixel: half the width of its row on the ball, and its longitude in pictures from the left edge of the front one.
   const half = new Float32Array(BALL * BALL);
   const longitude = new Float32Array(BALL * BALL);
   for (let y = 0, i = 0; y < BALL; y++) {
@@ -29,14 +29,14 @@ function ballPainter(canvas: HTMLCanvasElement, art: HTMLImageElement) {
       const dx = x + 0.5 - R;
       if (Math.abs(dx) >= row) continue;
       half[i] = row;
-      longitude[i] = Math.asin(dx / row) / Math.PI + 0.5;
+      longitude[i] = (Math.asin(dx / row) * 180) / Math.PI / BALL_STEP + 0.5;
     }
   }
-  // cos(pi * u) for u from 0 to 1: where a longitude lies across its picture.
-  const across = Float32Array.from({ length: 2049 }, (_, i) => -Math.cos((Math.PI * i) / 2048));
+  // Where a longitude, 0 to 1 within its picture, lies across that picture: -1 to 1 is the full width of the row.
+  const across = Float32Array.from({ length: 2049 }, (_, i) => Math.sin(((i / 2048 - 0.5) * BALL_STEP * Math.PI) / 180));
   const strip = BALL_FACES.map((picture) => picture % 4); // ball.webp holds picture 4 first, then 1, 2 and 3
   return (angle: number) => {
-    const turned = angle / 180;
+    const turned = angle / BALL_STEP + strip.length; // a whole cycle more, as the left edge may show the picture before the first
     for (let y = 0, i = 0; y < BALL; y++) {
       for (let x = 0; x < BALL; x++, i++) {
         if (!half[i]) continue;

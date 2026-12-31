@@ -125,7 +125,7 @@ test('the wheel turns and stops on the winning number', async ({ page }) => {
   expect(await ball()).not.toBe(turned); // the centre ball turns by itself
   await expect(status(page)).toHaveText(/^Number \d$/, { timeout: 15_000 });
   await page.waitForTimeout(200);
-  expect((await ball()) % 180).toBe(0); // one of the four pictures faces the player
+  expect((await ball()) % 120).toBe(0); // one of the four pictures faces the player
   const number = Number((await status(page).textContent())!.match(/\d/)![0]);
   expect(((Math.round(-(await angle())) % 360) + 360) % 360).toBe(number * 36);
 });

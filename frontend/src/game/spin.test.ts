@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BallMotion, pictureAngle, spinProgress, wheelAngle } from './spin';
+import { BALL_CYCLE, BALL_STEP, BallMotion, pictureAngle, spinProgress, wheelAngle } from './spin';
 
 const mod = (a: number) => ((a % 360) + 360) % 360;
 
@@ -30,9 +30,9 @@ describe('wheel motion', () => {
         const spin = { key: 'a', finalAngle: 0, picture, startsAt: 1000, endsAt: 9000 };
         expect(ball.update(spin, 1000)).toBe(pictureAngle(from));
         // A falling angle moves the pictures from left to right.
-        const step = (ball.update(spin, 4100) - ball.update(spin, 4110) + 900) % 900;
+        const step = (ball.update(spin, 4100) - ball.update(spin, 4110) + BALL_CYCLE) % BALL_CYCLE;
         expect(step).toBeGreaterThan(0);
-        expect(step).toBeLessThan(90);
+        expect(step).toBeLessThan(BALL_STEP / 2);
         expect(ball.update(spin, 9000)).toBeCloseTo(pictureAngle(picture), 6);
       }
   });

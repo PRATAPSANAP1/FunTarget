@@ -61,12 +61,14 @@ export class WheelMotion {
   }
 }
 
-/** The pictures around the ball, half a turn each. The double bonus (3) is there twice, never next to itself. This is only what is seen: the server decides how often each one wins. */
+/** The pictures around the ball, one every BALL_STEP degrees. The double bonus (3) is there twice, never next to itself. This is only what is seen: the server decides how often each one wins. */
 export const BALL_FACES = [4, 3, 1, 2, 3];
-const BALL_CYCLE = BALL_FACES.length * 180;
+/** Degrees from one picture to the next. Each badge is about 120 wide, so they nearly touch; less would cut their edges off. */
+export const BALL_STEP = 120;
+export const BALL_CYCLE = BALL_FACES.length * BALL_STEP;
 
 /** Angle that brings a picture to the front. */
-export const pictureAngle = (picture: number) => BALL_FACES.indexOf(picture) * 180;
+export const pictureAngle = (picture: number) => BALL_FACES.indexOf(picture) * BALL_STEP;
 
 /** Where the centre ball is turned to, on its way from the picture it rests on to the one the server chose. The angle falls, so the pictures cross from left to right. */
 export class BallMotion {
