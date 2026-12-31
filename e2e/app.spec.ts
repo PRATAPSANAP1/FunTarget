@@ -228,6 +228,10 @@ test('CLOSE lights up, turns red and leaves the website', async ({ page, context
   await context.route('https://www.google.com/**', (r) => r.fulfill({ body: 'outside' }));
   await page.goto('/home');
   await page.goto('/login');
+  const enter = page.getByRole('button', { name: 'Enter' });
+  await expect(enter.locator('.light')).toHaveCSS('opacity', '0');
+  await enter.hover();
+  await expect(enter.locator('.light')).toHaveCSS('opacity', '1');
   const close = page.getByRole('button', { name: 'Close' });
   await expect(close.locator('.red')).toHaveCSS('opacity', '0');
   await close.hover();

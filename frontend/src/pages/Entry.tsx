@@ -4,6 +4,8 @@ import bannerArt from '../assets/banner-lit.webp';
 import coinsArt from '../assets/coins.webp';
 import loginArt from '../assets/login/background.webp';
 import closeRedArt from '../assets/login/close-red.webp';
+import emblemGlow from '../assets/login/emblem-glow.webp';
+import enterGlow from '../assets/login/enter-glow.webp';
 import hubArt from '../assets/hub.webp';
 import logoArt from '../assets/logo.webp';
 import wheelArt from '../assets/wheel.webp';
@@ -25,7 +27,7 @@ export function Entry() {
   const status = useSession((s) => s.status);
   useEffect(() => {
     // Fetched behind the logo so the next screens appear at once.
-    for (const src of [loginArt, closeRedArt, ...tablePictures, wheelArt, hubArt, coinsArt, bannerArt]) new Image().src = src;
+    for (const src of [loginArt, closeRedArt, emblemGlow, enterGlow, ...tablePictures, wheelArt, hubArt, coinsArt, bannerArt]) new Image().src = src;
     const t = setTimeout(() => setSplash(false), SPLASH_MS);
     return () => clearTimeout(t);
   }, []);
@@ -88,10 +90,10 @@ export function LoginScreen() {
         <span className="prefix" style={box(456, 584, 46, 34)} aria-hidden="true">{ACCOUNT_PREFIX}</span>
         <input style={box(456, 653, 193, 34)} name="password" type="password" aria-label="Password" autoComplete="current-password" required maxLength={128} />
         <button className="enter" style={box(752, 662, 178, 70)} aria-label="Enter" disabled={busy}>
-          <span className="light" />
+          <img className="light" src={enterGlow} alt="" draggable={false} />
         </button>
         <button type="button" className="leave" style={box(1158, 472, 220, 262)} aria-label="Close" onClick={leaveWebsite}>
-          <span className="light" />
+          <img className="light" src={emblemGlow} alt="" draggable={false} />
           <img className="red" src={closeRedArt} alt="" draggable={false} />
         </button>
       </form>
