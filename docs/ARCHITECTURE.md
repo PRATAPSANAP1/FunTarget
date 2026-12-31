@@ -51,6 +51,6 @@ What this does not prove: someone with both the database and the encryption key 
 
 ## Client
 
-The server sends the final angle and the spin's start and end times. `frontend/src/game/spin.ts` turns those into motion and is tested to land exactly on that angle. Late joiners see the spin already in progress. One cycle is 60 seconds and each phase is timed from the end of the one before, so it does not drift. The table's clock counts down to the next spin through every phase: the wheel starts on 0 and stops on 52, betting opens on 45 and closes on 20. `game:timer` carries the round ID and status every second, so a client that missed an event asks for a fresh snapshot.
+The server sends the final angle and the spin's start and end times. `frontend/src/game/spin.ts` turns those into motion and is tested to land exactly on that angle. Late joiners see the spin already in progress. One cycle is 60 seconds and each phase is timed from the end of the one before, so it does not drift. The table's clock counts down to the next spin through every phase: the wheel starts on 0 and stops on 52, betting opens on 45 and closes on 10. `game:timer` carries the round ID and status every second, so a client that missed an event asks for a fresh snapshot.
 
 The table is always horizontal. On an upright phone the stage is rotated with CSS; in a tall desktop window it is letterboxed. Without WebGL a flat SVG wheel uses the same motion.

@@ -17,7 +17,7 @@ const STATUS: Record<RoundStatus, string> = {
   WAITING: 'Waiting for players',
   BETTING_OPEN: 'Please Bet to Start Game.',
   BETTING_LOCKED: 'Betting closed',
-  SPINNING: 'Wheel spinning',
+  SPINNING: 'FOR AMUSEMENT ONLY NO CASH VALUE.',
   RESULT_DECLARED: 'Result',
   COMPLETED: 'Next round starting',
 };
@@ -233,7 +233,7 @@ function Table() {
   const CHOOSE = 'You can either make Bet or Press BETOK Button';
   const prompt = (r: Round) => {
     if (r.status === 'BETTING_OPEN') return ready ? CHOOSE : gameOver ? GAME_OVER : `${STATUS.BETTING_OPEN} Minimum Bet=${Math.max(late ? LATE_MIN_BET : MIN_BET, r.chips[0] ?? 0)}`;
-    if ((r.status === 'BETTING_LOCKED' || r.status === 'SPINNING') && total > 0) return 'Your Bet Has Been Accepted.';
+    if (r.status === 'BETTING_LOCKED' && total > 0) return 'Your Bet Has Been Accepted.';
     return STATUS[r.status];
   };
   const message = !online

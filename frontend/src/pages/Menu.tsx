@@ -218,7 +218,7 @@ export function Menu() {
 
           <Hot label="Settings" at={box(228, 356, 76, 56)} onClick={() => setPopup('settings')} />
           <Hot label="Point Transfer" at={box(720, 132, 226, 146)} onClick={() => setPopup('transfer')} />
-          <button type="button" className="authentic" style={box(706, 360, 254, 34)} onClick={() => navigate('/fairness')}>
+          <button type="button" className="authentic" style={box(700, 355.3, 260, 43.7)} onClick={() => navigate('/fairness')}>
             {language === 'en' ? <img src={authenticArt} alt="Check Authenticity" draggable={false} /> : <span>{t('Check Authenticity')}</span>}
           </button>
           <button

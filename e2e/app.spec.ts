@@ -54,11 +54,13 @@ test('a full round: two players, one result, bet, cancel, take', async ({ browse
 
   await expect(status(b)).toHaveText('Please Bet to Start Game. Minimum Bet=1', { timeout: 10_000 }); // under 40 seconds
   await expect(b.getByRole('timer')).toHaveText(/0 : 3\d/);
-  await expect(a.getByRole('button', { name: /^Number 1,/ })).toBeDisabled({ timeout: 40_000 });
-  await expect(a.getByRole('timer')).toHaveText('0 : 20');
+  await expect(a.getByRole('button', { name: /^Number 1,/ })).toBeDisabled({ timeout: 45_000 });
+  await expect(a.getByRole('timer')).toHaveText('0 : 10');
+  for (const name of ['Cancel Bet', 'Cancel Specific Bet', 'Bet Ok']) await expect(a.getByRole('button', { name, exact: true })).toBeDisabled();
   await expect(status(a)).toHaveText('Your Bet Has Been Accepted.');
   await expect(status(b)).toHaveText('Betting closed'); // nothing was bet here
   await expect(a.getByRole('button', { name: /^Number 1,/ })).toBeDisabled();
+  for (const page of [a, b]) await expect(status(page)).toHaveText('FOR AMUSEMENT ONLY NO CASH VALUE.', { timeout: 15_000 });
   await expect(status(a)).toHaveText('Congratulations!!! You Win.', { timeout: 40_000 });
   const reward = Number(await a.getByLabel(/^Winner /).textContent());
   expect([900, 1800]).toContain(reward); // 1800 if the ball stopped on the double bonus
@@ -128,7 +130,7 @@ test('the wheel turns and stops on the winning number', async ({ page }) => {
   expect(Math.abs(((ring.x + ring.width / 2 - table.x) / table.width) * 960 - 478.6)).toBeLessThan(1);
   expect(Math.abs(((ring.y + ring.height / 2 - table.y) / table.height) * 540 - 203.9)).toBeLessThan(1);
   const angle = () => page.getByTestId('wheel').evaluate((el) => Number(el.style.transform.match(/-?[\d.]+/)?.[0] ?? 0));
-  await expect(status(page)).toHaveText('Wheel spinning', { timeout: 60_000 });
+  await expect(status(page)).toHaveText('FOR AMUSEMENT ONLY NO CASH VALUE.', { timeout: 60_000 });
   const before = await angle();
   await page.waitForTimeout(1500);
   expect((await angle()) - before).toBeGreaterThan(90); // clockwise

@@ -44,9 +44,9 @@ export const roomConfigSchema = gameConfigSchema.partial();
 
 /** First-boot values only. The live values are in system_settings and editable by admins. */
 export const INITIAL_GAME_CONFIG: GameConfig = {
-  // One minute in all. The table's clock shows 0 when the wheel starts, 52 when it stops and 20 when betting closes.
-  bettingMs: 25_000,
-  lockMs: 20_000,
+  // One minute in all. The table's clock shows 0 when the wheel starts, 52 when it stops and 10 when betting closes.
+  bettingMs: 35_000,
+  lockMs: 10_000,
   spinMs: 8_000,
   resultMs: 7_000, // the winner's Take button blinks from 52 until betting opens on 45
   minPlayers: 1,
