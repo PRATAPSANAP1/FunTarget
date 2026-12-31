@@ -4,7 +4,7 @@ Base path `/api/v1`. Send `Authorization: Bearer <accessToken>`. Success is `{ "
 
 | Method and path | Notes |
 |---|---|
-| POST `/auth/register` | `email, username, password`. Returns `accessToken`, sets the refresh cookie |
+| POST `/auth/register` | `email, username, password`. Returns `accessToken`, sets the refresh cookie, which the browser drops when it closes. The website also asks for a login in every new tab |
 | POST `/auth/login` | `email, password`. `email` can also be the username |
 | POST `/auth/refresh`, `/auth/logout` | Cookie. Needs header `X-Requested-With: fun-target` |
 | POST `/auth/forgot-password`, `/auth/reset-password` | `email`; `token, password` |

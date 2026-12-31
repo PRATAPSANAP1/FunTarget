@@ -12,11 +12,26 @@ export class ApiError extends Error {
 let accessToken: string | null = null;
 let expiresAt = 0;
 let refreshing: Promise<string | null> | null = null;
+// Lasts through a reload but not past closing the tab, so opening the website again always asks for a login.
+const OPEN_KEY = 'ft_open';
+const signedInHere = () => {
+  try {
+    return sessionStorage.getItem(OPEN_KEY) !== null;
+  } catch {
+    return accessToken !== null; // storage is blocked: signed in until the page is left
+  }
+};
 const listeners = new Set<(token: string | null) => void>();
 
 export function setSession(session: { accessToken: string; expiresInSec: number } | null) {
   accessToken = session?.accessToken ?? null;
   expiresAt = session ? Date.now() + session.expiresInSec * 1000 : 0;
+  try {
+    if (session) sessionStorage.setItem(OPEN_KEY, '1');
+    else sessionStorage.removeItem(OPEN_KEY);
+  } catch {
+    /* storage is blocked */
+  }
   listeners.forEach((fn) => fn(accessToken));
 }
 
@@ -47,6 +62,10 @@ async function send(path: string, init: RequestInit = {}) {
 
 /** One refresh at a time, shared by every caller. Resolves to null when signed out. */
 export function refreshSession(): Promise<string | null> {
+  if (!signedInHere()) {
+    setSession(null);
+    return Promise.resolve(null);
+  }
   refreshing ??= send('/auth/refresh', { method: 'POST' })
     .then((body) => {
       setSession(body.data);

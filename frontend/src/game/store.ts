@@ -2,6 +2,7 @@ import { io, type Socket } from 'socket.io-client';
 import { create } from 'zustand';
 import { ApiError, getToken, onToken } from '../lib/api';
 import { useSession } from '../lib/session';
+import { IdleSpins } from './idle';
 import type { Bet, PlayerSummary, RecentResult, RoomState, Round } from '../lib/types';
 
 export interface Toast {
@@ -184,6 +185,11 @@ export function enterRoom(roomId: string, accessCode?: string) {
     recent: [{ roundId: round.id, roundNumber: round.roundNumber, winningNumber: round.result!.winningNumber, picture: round.result!.picture }, ...read().recent.filter((r) => r.roundId !== round.id)].slice(0, 10),
   }));
   onRound('game:round-completed');
+  const idle = new IdleSpins();
+  s.on('game:betting-closed', (e: { round: Round }) => idle.closed(e.round.id));
+  s.on('game:round-completed', (e: { round: Round }) => {
+    if (idle.finished(e.round.id, sum(confirmedByNumber(read().bets)))) void exitRoom().then(() => useSession.getState().logout());
+  });
 
   s.on('wallet:update', (w: { balance: number; reason: string; amount?: number }) => {
     setBalance(w.balance);

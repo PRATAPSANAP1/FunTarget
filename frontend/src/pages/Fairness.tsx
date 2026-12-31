@@ -1,8 +1,9 @@
 import { ShieldAlert, ShieldCheck } from 'lucide-react';
-import { useNavigate, useParams } from 'react-router';
+import { Link, useNavigate, useParams } from 'react-router';
 import { getPublic } from '../lib/api';
 import { verifyRound } from '../lib/fairness';
 import { PICTURES, useLoad } from '../lib/format';
+import { useSession } from '../lib/session';
 import type { Round } from '../lib/types';
 import { ActionForm, Ball, Field, Loaded } from '../ui/kit';
 import { Wrap } from '../ui/Shell';
@@ -66,8 +67,14 @@ function Proof({ roundId }: { roundId: string }) {
 export function Fairness() {
   const { roundId } = useParams();
   const navigate = useNavigate();
+  const signedIn = useSession((s) => s.status === 'signedIn');
   return (
     <Wrap className="grid max-w-[860px] gap-8">
+      {signedIn && (
+        <Link className="btn btn-dark justify-self-start" to="/menu">
+          Back to games
+        </Link>
+      )}
       <div>
         <h1 className="text-5xl">Check any result</h1>
         <p className="mt-3 text-lg">Random numbers are fixed before anyone can bet, and you can prove it afterwards. An administrator can instead choose the number or the centre picture of a round before the wheel spins. Those rounds are marked.</p>

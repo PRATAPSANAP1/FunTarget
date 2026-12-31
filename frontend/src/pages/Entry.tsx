@@ -1,5 +1,6 @@
 import { useEffect, useState, type CSSProperties, type FormEvent } from 'react';
 import { Navigate, useLocation } from 'react-router';
+import bannerArt from '../assets/banner-lit.webp';
 import coinsArt from '../assets/coins.webp';
 import hubArt from '../assets/hub.webp';
 import logoArt from '../assets/logo.webp';
@@ -7,6 +8,7 @@ import tableArt from '../assets/table.webp';
 import wheelArt from '../assets/wheel.webp';
 import { errorMessage, getPublic } from '../lib/api';
 import { ACCOUNT_PREFIX, accountOf } from '../lib/format';
+import { useLanguage, useT } from '../lib/i18n';
 import { landing, useSession } from '../lib/session';
 import type { RoomSummary } from '../lib/types';
 import { goLandscape, OpeningTable, Stage } from '../ui/Stage';
@@ -26,7 +28,7 @@ export function Entry() {
   const status = useSession((s) => s.status);
   useEffect(() => {
     // Fetched behind the logo so the next screens appear at once.
-    for (const src of [...Object.values(loginFiles), tableArt, wheelArt, hubArt, coinsArt]) new Image().src = src;
+    for (const src of [...Object.values(loginFiles), tableArt, wheelArt, hubArt, coinsArt, bannerArt]) new Image().src = src;
     const t = setTimeout(() => setSplash(false), SPLASH_MS);
     return () => clearTimeout(t);
   }, []);
@@ -45,6 +47,7 @@ function leaveWebsite() {
 }
 
 const GREETING = 'Please Now Login';
+const GOODBYE = 'Logout successfully';
 
 /** Position on the 1600x738 login design. */
 const box = (x: number, y: number, w: number, h: number): CSSProperties => ({ left: `${x / 16}%`, top: `${y / 7.38}%`, width: `${w / 16}%`, height: `${h / 7.38}%` });
@@ -52,9 +55,11 @@ const box = (x: number, y: number, w: number, h: number): CSSProperties => ({ le
 const Art = ({ name, at, fill, glow }: { name: string; at: CSSProperties; fill?: boolean; glow?: boolean }) => <img src={part(name)} alt="" draggable={false} style={at} className={`${fill ? '' : 'object-contain'} ${glow ? 'glow' : ''}`} />;
 
 export function LoginScreen() {
-  const { status, me, start } = useSession();
+  const { status, me, loggedOut, start } = useSession();
+  const t = useT();
+  const english = useLanguage((s) => s.language === 'en');
   const from = (useLocation().state as { from?: string } | null)?.from;
-  const [response, setResponse] = useState({ text: GREETING, error: false });
+  const [response, setResponse] = useState({ text: loggedOut ? GOODBYE : GREETING, error: false });
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     // Fetched while the player types, so the next pages open at once.
@@ -89,7 +94,7 @@ export function LoginScreen() {
         <Art name="tagline-2" at={box(1234, 380, 368, 56)} />
         <Art name="response" at={box(6, 4, 232, 40)} />
         <p role={response.error ? 'alert' : 'status'} className="response" style={box(250, 4, 1300, 40)}>
-          {response.text === GREETING ? <img src={part('please-now-login')} alt={GREETING} draggable={false} /> : response.text}
+          {english && response.text === GREETING ? <img src={part('please-now-login')} alt={GREETING} draggable={false} /> : t(response.text)}
         </p>
         <Art name="account" at={box(60, 570, 302, 60)} />
         <Art name="password" at={box(60, 640, 348, 64)} />

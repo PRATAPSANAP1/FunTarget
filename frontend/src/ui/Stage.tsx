@@ -12,7 +12,7 @@ export const Stage = ({ children, className = '', ...rest }: { children: ReactNo
 export const TablePicture = ({ message }: { message?: string }) => (
   <div className="table art" style={{ backgroundImage: `url(${tableArt})` }}>
     {message && (
-      <p className="at text serif overflow-hidden" style={{ '--x': 163, '--y': 516, '--w': 634, '--h': 20, '--s': 19 } as CSSProperties} role="status">
+      <p className="at text serif [overflow-x:clip]" style={{ '--x': 163, '--y': 516, '--w': 634, '--h': 20, '--s': 19 } as CSSProperties} role="status">
         {message}
       </p>
     )}

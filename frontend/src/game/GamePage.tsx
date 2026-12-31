@@ -2,12 +2,14 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, 
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import betOkArt from '../assets/bet-ok.webp';
 import greenArt from '../assets/numbers-green.webp';
+import bannerArt from '../assets/banner-lit.webp';
 import tableArt from '../assets/table.webp';
 import { coins } from '../lib/format';
 import type { Round, RoundStatus } from '../lib/types';
 import { goLandscape, Stage, TablePicture } from '../ui/Stage';
 import { PictureWheel } from './PictureWheel';
 import { clickSound, takeSound, tickSound, winSound } from './sound';
+import { useT } from '../lib/i18n';
 import { pictureAngle, type Spin } from './spin';
 import { addChip, betOk, cancelBet, collect, confirmedByNumber, enterRoom, exitRoom, placeBet, repeatBet, serverNow, sum, useGame } from './store';
 
@@ -122,6 +124,7 @@ function useNotice() {
 }
 
 function Table() {
+  const t = useT();
   const g = useGame();
   const { round, draft, bets, busy } = g;
   const navigate = useNavigate();
@@ -240,6 +243,7 @@ function Table() {
     <div className="table art" style={{ backgroundImage: `url(${tableArt})` }}>
       <PictureWheel key={g.room!.id} spin={spin} resting={(g.recent[0]?.winningNumber ?? 0) * 36} restingBall={pictureAngle(g.recent[0]?.picture ?? 4)} now={serverNow} />
 
+      <img className="at banner" style={at(315, 350, 340, 90)} src={bannerArt} alt="" draggable={false} />
       <div aria-hidden>
         {STARS.map(([x, y], i) => (
           <span key={i} className="star at" style={{ ...at(x - 30, y - 30, 60, 60), animationDelay: `${-((i * 7) % 11) * 0.15}s` }} />
@@ -310,7 +314,7 @@ function Table() {
                 </>
               )}
               {(winner === null ? amount > 0 || untaken === n : winner === n) && (
-                <span className={`knob at text serif ${winner === n ? winnerBlink : ''}`} style={at(padX(i) - 17, 471.7, 34, 25.5, 19)} data-testid={`knob-${n}`} aria-hidden>
+                <span className={`knob at text serif ${winner === n ? `win ${winnerBlink}` : winner === null && untaken === n ? 'win' : ''}`} style={at(padX(i) - 17, 471.7, 34, 25.5, 19)} data-testid={`knob-${n}`} aria-hidden>
                   {n}
                 </span>
               )}
@@ -329,8 +333,8 @@ function Table() {
       <output className="at text !text-white" style={{ ...at(4, 516, 54, 20, 14), fontFamily: 'Arial, sans-serif' }} aria-label={`Total bet ${coins(total)}`}>
         {total}
       </output>
-      <p className="at text serif overflow-hidden" style={at(163, 516, 634, 20, 19)} role="status">
-        {message}
+      <p className="at text serif [overflow-x:clip]" style={at(163, 516, 634, 20, 19)} role="status">
+        {t(message)}
       </p>
       <button className="hit at" style={at(890, 509, 70, 31)} aria-label="Exit" onClick={leave} />
     </div>
@@ -341,6 +345,7 @@ export default function GamePage() {
   const { roomId } = useParams();
   const code = (useLocation().state as { accessCode?: string } | null)?.accessCode;
   const { room, fatal, connection } = useGame();
+  const t = useT();
   const [attempt, setAttempt] = useState(0);
   useEffect(() => enterRoom(roomId!, code), [roomId, code, attempt]);
 
@@ -350,7 +355,7 @@ export default function GamePage() {
       {fatal ? (
         <div className="grid justify-items-center gap-4 p-4 text-center">
           <h2 className="text-3xl">You are not at the table</h2>
-          <p>{fatal.message}</p>
+          <p>{t(fatal.message)}</p>
           <div className="flex gap-3">
             <Link className="btn btn-gold" to="/menu">
               Back to games
@@ -363,7 +368,7 @@ export default function GamePage() {
       ) : room ? (
         <Table />
       ) : (
-        <TablePicture message={connection === 'offline' ? 'Cannot reach the server. Retrying' : undefined} />
+        <TablePicture message={connection === 'offline' ? t('Cannot reach the server. Retrying') : undefined} />
       )}
     </Stage>
   );

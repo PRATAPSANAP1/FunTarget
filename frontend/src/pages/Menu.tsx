@@ -5,6 +5,7 @@ import menuArt from '../assets/menu/background.webp';
 import transferArt from '../assets/menu/transfer.webp';
 import { errorMessage, get, post } from '../lib/api';
 import { ACCOUNT_PREFIX, accountOf, coins, shownAccount, when } from '../lib/format';
+import { LANGUAGES, useLanguage, useT, type Language } from '../lib/i18n';
 import { useSession } from '../lib/session';
 import { goLandscape, leaveFullScreen, Stage } from '../ui/Stage';
 
@@ -43,6 +44,7 @@ interface Waiting {
 const REFRESH_MS = 5000;
 
 function PointTransfer({ onClose, onSent }: { onClose: () => void; onSent: (now: Waiting) => void }) {
+  const t = useT();
   const [response, setResponse] = useState('');
   const [busy, setBusy] = useState(false);
   // Kept until the server has answered, so pressing again after a lost connection cannot send twice.
@@ -81,7 +83,7 @@ function PointTransfer({ onClose, onSent }: { onClose: () => void; onSent: (now:
         <button className="hot" style={box(613, 411, 110, 40)} aria-label="Transfer" disabled={busy} />
         <Hot label="Close" at={box(874, 414, 111, 41)} onClick={onClose} />
         <p role="status" className="reply" style={box(676, 477, 396, 24)}>
-          {response}
+          {t(response)}
         </p>
       </form>
     </Popup>
@@ -89,18 +91,24 @@ function PointTransfer({ onClose, onSent }: { onClose: () => void; onSent: (now:
 }
 
 function Settings({ onClose }: { onClose: () => void }) {
+  const t = useT();
+  const { language, choose } = useLanguage();
   return (
     <Popup label="Settings" className="light" onClose={onClose}>
       <div className="plate" style={box(613, 231, 374, 277)} />
-      <h2 style={box(613, 244, 374, 32)}>Settings</h2>
+      <h2 style={box(613, 244, 374, 32)}>{t('Settings')}</h2>
       <label htmlFor="language" style={box(585, 348, 180, 30)}>
-        Language:
+        {t('Language:')}
       </label>
-      <select id="language" style={box(776, 350, 182, 28)} defaultValue="en" autoFocus>
-        <option value="en">English</option>
+      <select id="language" style={box(776, 350, 182, 28)} value={language} onChange={(e) => choose(e.target.value as Language)} autoFocus>
+        {Object.entries(LANGUAGES).map(([code, name]) => (
+          <option key={code} value={code}>
+            {name}
+          </option>
+        ))}
       </select>
       <button type="button" className="ok" style={box(729, 427, 142, 28)} onClick={onClose}>
-        Ok
+        {t('Ok')}
       </button>
     </Popup>
   );
@@ -138,6 +146,7 @@ const all = (rows: Transfer[]) => new Set(rows.map((t) => t.id));
 export function Menu() {
   const { me, reload, logout, setBalance } = useSession();
   const navigate = useNavigate();
+  const t = useT();
   const message = (useLocation().state as { message?: string } | null)?.message;
   const [popup, setPopup] = useState<'transfer' | 'settings' | null>(null);
   const [multiplayer, setMultiplayer] = useState(false);
@@ -207,6 +216,9 @@ export function Menu() {
 
           <Hot label="Settings" at={box(228, 356, 76, 56)} onClick={() => setPopup('settings')} />
           <Hot label="Point Transfer" at={box(720, 132, 226, 146)} onClick={() => setPopup('transfer')} />
+          <button type="button" className="authentic" style={box(634, 340, 400, 50)} onClick={() => navigate('/fairness')}>
+            <span>{t('Check Authenticity')}</span>
+          </button>
           <button
             type="button"
             className="game"
@@ -228,7 +240,7 @@ export function Menu() {
           <TransferList label="Transferables" at={box(834, 482, 656, 144)} rows={transferables} picked={back} onPick={setBack} />
           <input type="checkbox" style={box(981, 631, 142, 21)} aria-label="Select all transferables" checked={transferables.length > 0 && transferables.every((t) => back.has(t.id))} onChange={(e) => setBack(e.target.checked ? all(transferables) : new Set())} />
           <p role="status" className="result" style={box(300, 666, 1000, 26)}>
-            {response}
+            {t(response)}
           </p>
           <Hot label="Refresh" at={box(125, 707, 108, 27)} onClick={() => void refresh()} />
           <Hot label="Logout" at={box(1355, 705, 106, 27)} onClick={leave} />

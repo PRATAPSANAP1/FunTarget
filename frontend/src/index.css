@@ -116,6 +116,11 @@ button:not(:disabled), a, select { cursor: pointer; }
 .menu .game { gap: calc(9 * var(--v)); font-size: max(calc(23 * var(--v)), 10px); border-radius: calc(4 * var(--v)); }
 .menu .game img { position: static; width: calc(47 * var(--v)); height: 88%; border: max(calc(2 * var(--v)), 1px) solid #fff; object-fit: fill; }
 .menu .game:is(:hover, :focus-visible) { background: #ffffff26; }
+/* Red letters with a white edge, fading slowly in and out. */
+.menu .authentic { display: grid; place-items: center; font: 900 max(calc(26 * var(--v)), 11px) 'Archivo Variable', 'Arial Black', Arial, sans-serif; text-transform: uppercase; letter-spacing: .02em; word-spacing: .25em; white-space: nowrap; color: #e80000; -webkit-text-stroke: calc(5 * var(--v)) #fff; paint-order: stroke fill; }
+.menu .authentic span { animation: authentic 1.2s ease-in-out infinite alternate; }
+.menu .authentic:is(:hover, :focus-visible) span { animation: none; }
+@keyframes authentic { 0%, 25% { opacity: 1; } 100% { opacity: .2; } }
 .menu .hot { border-radius: calc(12 * var(--v)); }
 .menu .hot:is(:hover, :focus-visible) { backdrop-filter: brightness(1.35); }
 .menu .popup .hot { border-radius: calc(20 * var(--v)); }
@@ -181,12 +186,16 @@ button:not(:disabled), a, select { cursor: pointer; }
 /* The lights around the time field, flashing in the last seconds before the numbers run out. */
 .hurry { border-radius: calc(9 * var(--p)); animation: hurry 1s steps(1) infinite; pointer-events: none; }
 @keyframes hurry { 0% { box-shadow: 0 0 calc(3 * var(--p)) calc(2 * var(--p)) #ffe600; } 50% { box-shadow: none; } }
-/* Inside a number's knob, within its gold rim: turns red, green, red, green while there is a bet on it, and on the winning
-   number. When the winning number stops blinking it stays red until the next round. */
+/* Inside a number's knob, within its gold rim: turns red, green, red, green while there is a bet on it. The winning number
+   blinks between dark and light green, and stays dark green until the next round. */
 .knob { --red: radial-gradient(circle at 42% 35%, #ff6a5a, #f00000 45%, #a80000); --green: radial-gradient(circle at 42% 35%, #6fe06a, #0a9a1c 45%, #00520c); border-radius: 50%; color: #fff; text-shadow: calc(1 * var(--p)) calc(1 * var(--p)) calc(1 * var(--p)) #000a; background: var(--red); animation: knob 1s steps(1) infinite; pointer-events: none; }
+.knob.win { --red: radial-gradient(circle at 42% 35%, #1f7a2c, #064d12 50%, #022a08); --green: radial-gradient(circle at 42% 35%, #8df088, #17b32c 45%, #046b14); }
 .knob.brief { animation-iteration-count: 5; }
 .knob.steady { animation: none; }
 @keyframes knob { 0% { background: var(--red); } 50%, 100% { background: var(--green); } }
+/* The Fun Target sign: its yellow letters on dark red fade slowly in and out over the white ones on red in the table picture. */
+.banner { max-width: none; opacity: 0; animation: banner 1.2s ease-in-out infinite alternate; pointer-events: none; }
+@keyframes banner { 0%, 15% { opacity: 0; } 85%, 100% { opacity: 1; } }
 /* Light over the stars in the table picture, each twinkling at its own moment. */
 .star { background: radial-gradient(closest-side, #fff 14%, #fff3a0c0 24%, #ffe95c40 40%, #0000 60%), radial-gradient(50% 4.5% at center, #fff 45%, #0000), radial-gradient(4.5% 50% at center, #fff 45%, #0000); opacity: 0; animation: twinkle 1.65s ease-in-out infinite; pointer-events: none; }
 @keyframes twinkle { 0%, 60%, 100% { opacity: 0; transform: scale(.3); } 30% { opacity: 1; transform: scale(1.15) rotate(20deg); } }

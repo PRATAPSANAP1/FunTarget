@@ -5,6 +5,8 @@ import type { Me } from './types';
 interface SessionStore {
   status: 'loading' | 'signedOut' | 'signedIn';
   me: Me | null;
+  /** The player has just logged out, or was logged out for not betting: the login page says so. */
+  loggedOut: boolean;
   restore: () => Promise<void>;
   reload: () => Promise<void>;
   start: (path: '/auth/login' | '/auth/register', body: object) => Promise<void>;
@@ -18,6 +20,7 @@ export const landing = (from?: string, admin = false) => (from && !from.startsWi
 export const useSession = create<SessionStore>((set, state) => ({
   status: 'loading',
   me: null,
+  loggedOut: false,
   async restore() {
     try {
       if (await refreshSession()) await state().reload();
@@ -32,6 +35,7 @@ export const useSession = create<SessionStore>((set, state) => ({
   async start(path, body) {
     const res = await request<{ data: { accessToken: string; expiresInSec: number } }>('POST', path, { body, anonymous: true });
     setSession(res.data);
+    set({ loggedOut: false });
     await state().reload();
   },
   async logout() {
@@ -40,6 +44,7 @@ export const useSession = create<SessionStore>((set, state) => ({
     } catch (err) {
       if (!(err instanceof ApiError)) throw err;
     }
+    set({ loggedOut: true });
     setSession(null);
   },
   setBalance: (balance) => set((s) => (s.me ? { me: { ...s.me, balance } } : s)),

@@ -187,7 +187,7 @@ test('the table fills the screen and goes full screen on the first click', async
   await expect(page).toHaveURL(/menu$/);
   await page.getByRole('button', { name: 'Logout' }).click();
   await expect(page).toHaveURL(/login$/);
-  await expect(page.getByAltText('Please Now Login')).toBeVisible();
+  await expect(page.getByRole('status')).toHaveText('Logout successfully');
   expect(await page.evaluate(() => history.state?.usr ?? null)).toBeNull(); // the next player is not sent to this table
   await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(false);
 });
@@ -246,15 +246,68 @@ test('the page after login: points, only Fun Target, point transfer form, settin
 
   await page.getByRole('button', { name: 'Settings' }).click();
   const settings = page.getByRole('dialog', { name: 'Settings' });
-  await expect(settings.getByLabel('Language:')).toHaveValue('en');
+  await expect(settings.getByRole('combobox')).toHaveValue('en');
+  await expect(settings.getByRole('option')).toHaveText(['मराठी', 'हिन्दी', 'ગુજરાતી', 'English']);
+  await settings.getByRole('combobox').selectOption('hi');
+  await expect(settings.getByRole('heading')).toHaveText('सेटिंग्स');
+  await settings.getByRole('button', { name: 'ठीक है' }).click();
+  await page.reload(); // the choice is kept
+  await expect(page.getByRole('button', { name: 'प्रामाणिकता जांचें' })).toBeVisible();
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await settings.getByRole('combobox').selectOption('en');
   await settings.getByRole('button', { name: 'Ok' }).click();
   await expect(settings).toHaveCount(0);
 
+  await page.getByRole('button', { name: 'Check Authenticity' }).click();
+  await expect(page).toHaveURL(/fairness$/);
+  await page.getByRole('link', { name: 'Back to games' }).click();
   await page.getByRole('button', { name: 'Refresh' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'OK' })).toBeVisible();
   await page.reload();
   await expect(page.getByLabel('Logged ID')).toHaveText(name);
   await page.getByRole('button', { name: 'Logout' }).click();
+  await expect(page).toHaveURL(/login$/);
+  await expect(page.getByRole('status')).toHaveText('Logout successfully');
+});
+
+test('closing the website ends the login, reloading does not', async ({ page, context }) => {
+  await register(page);
+  await page.reload();
+  await expect(page.locator('.table')).toBeVisible();
+  expect((await context.cookies()).find((c) => c.name === 'ft_refresh')!.expires).toBe(-1); // gone when the browser closes
+  await page.close();
+  const again = await context.newPage();
+  await again.goto('/menu');
+  await expect(again).toHaveURL(/login$/);
+  await expect(again.getByAltText('Please Now Login')).toBeVisible();
+});
+
+test('three spins without a bet log the player out', async ({ page }) => {
+  // The rounds are sent by the test, as three real ones take three minutes.
+  let send = (_: string) => {};
+  let round: { id: string } | undefined;
+  await page.routeWebSocket(/socket\.io/, (ws) => {
+    const server = ws.connectToServer();
+    send = (m) => ws.send(m);
+    server.onMessage((m) => {
+      if (typeof m === 'string' && m.startsWith('42["room:state"')) round = JSON.parse(m.slice(2))[1].round;
+      ws.send(m);
+    });
+  });
+  await register(page);
+  await expect(page.getByRole('timer')).toBeVisible();
+  await expect.poll(() => round).toBeTruthy();
+  const spin = (id: string) => {
+    for (const event of ['game:betting-closed', 'game:round-completed']) send(`42${JSON.stringify([event, { round: { ...round, id }, serverTime: Date.now() }])}`);
+  };
+  spin('one');
+  spin('two');
+  await page.waitForTimeout(500);
+  await expect(page).toHaveURL(/play/);
+  spin('three');
+  await expect(page).toHaveURL(/login$/);
+  await expect(page.getByRole('status')).toHaveText('Logout successfully');
+  await page.goto('/menu');
   await expect(page).toHaveURL(/login$/);
 });
 
@@ -326,7 +379,7 @@ test('signing in, guarding pages and signing out', async ({ page }) => {
   await expect(page).toHaveURL(/lobby/);
   await page.getByRole('button', { name: 'Sign out' }).click();
   await expect(page.getByAltText('Funrep')).toBeVisible(); // the logo opens first
-  await expect(page.getByAltText('Please Now Login')).toBeVisible();
+  await expect(page.getByRole('status')).toHaveText('Logout successfully');
   await expect(page.getByRole('link')).toHaveCount(0);
   await page.getByLabel('Account').fill(name);
   await page.getByLabel('Password').fill('wrong password');

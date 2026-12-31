@@ -63,7 +63,7 @@ export const accountEmail = (id: string) => `${id}@players.invalid`;
 
 async function startSession(res: Response, userId: string, refresh?: Awaited<ReturnType<typeof issueRefreshToken>>) {
   const r = refresh ?? (await issueRefreshToken(userId));
-  res.cookie(COOKIE, r.token, { ...cookieOptions, expires: r.expiresAt });
+  res.cookie(COOKIE, r.token, cookieOptions); // no expiry date: the browser drops it when it closes
   return { accessToken: await signAccessToken(userId), expiresInSec: config.ACCESS_TOKEN_TTL_SEC };
 }
 
