@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router';
+import authenticArt from '../assets/menu/authentic.webp';
 import gameArt from '../assets/menu/fun-target.webp';
 import menuArt from '../assets/menu/background.webp';
 import transferArt from '../assets/menu/transfer.webp';
@@ -9,7 +10,7 @@ import { LANGUAGES, useLanguage, useT, type Language } from '../lib/i18n';
 import { useSession } from '../lib/session';
 import { goLandscape, leaveFullScreen, Stage } from '../ui/Stage';
 
-export const menuPictures = [menuArt, transferArt, gameArt];
+export const menuPictures = [menuArt, transferArt, gameArt, authenticArt];
 
 /** Position on the 1600x738 picture. */
 const box = (x: number, y: number, w: number, h: number): CSSProperties => ({ left: `${x / 16}%`, top: `${y / 7.38}%`, width: `${w / 16}%`, height: `${h / 7.38}%` });
@@ -147,6 +148,7 @@ export function Menu() {
   const { me, reload, logout, setBalance } = useSession();
   const navigate = useNavigate();
   const t = useT();
+  const language = useLanguage((s) => s.language);
   const message = (useLocation().state as { message?: string } | null)?.message;
   const [popup, setPopup] = useState<'transfer' | 'settings' | null>(null);
   const [multiplayer, setMultiplayer] = useState(false);
@@ -216,8 +218,8 @@ export function Menu() {
 
           <Hot label="Settings" at={box(228, 356, 76, 56)} onClick={() => setPopup('settings')} />
           <Hot label="Point Transfer" at={box(720, 132, 226, 146)} onClick={() => setPopup('transfer')} />
-          <button type="button" className="authentic" style={box(634, 340, 400, 50)} onClick={() => navigate('/fairness')}>
-            <span>{t('Check Authenticity')}</span>
+          <button type="button" className="authentic" style={box(706, 360, 254, 34)} onClick={() => navigate('/fairness')}>
+            {language === 'en' ? <img src={authenticArt} alt="Check Authenticity" draggable={false} /> : <span>{t('Check Authenticity')}</span>}
           </button>
           <button
             type="button"

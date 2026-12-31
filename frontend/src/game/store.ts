@@ -256,7 +256,12 @@ function addChips(chips: Record<number, number>) {
   set({ draft: next });
 }
 
-export const addChip = (number: number) => read().chip && addChips({ [number]: read().chip });
+/** True if the chip went on the number. */
+export const addChip = (number: number) => {
+  const before = read().draft;
+  if (read().chip) addChips({ [number]: read().chip });
+  return read().draft !== before;
+};
 export const repeatBet = () => (sum(read().previous) ? addChips(read().previous) : notify('info', 'You have no previous bet to repeat.'));
 
 // Kept until the server has answered, so a retry after a timeout repeats the same request and cannot charge twice.

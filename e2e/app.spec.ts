@@ -41,7 +41,8 @@ test('a full round: two players, one result, bet, cancel, take', async ({ browse
   await a.getByRole('button', { name: 'Cancel Specific Bet' }).click();
   await a.getByRole('button', { name: /^Number 4,/ }).click();
   await expect.poll(() => score(a)).toBe(49_100);
-  await expect(a.getByTestId(/^knob-/)).toHaveCount(9); // every number with a bet blinks
+  await expect(a.getByTestId(/^knob-/)).toHaveCount(9);
+  expect(await a.getByTestId('knob-1').evaluate((el) => getComputedStyle(el).animationName)).toBe('none'); // steady dark green
   await a.getByRole('button', { name: 'Cancel Bet', exact: true }).click();
   await expect.poll(() => score(a)).toBe(50_000);
   for (let n = 0; n < 10; n++) await a.getByRole('button', { name: new RegExp(`^Number ${n},`) }).click();
@@ -66,19 +67,31 @@ test('a full round: two players, one result, bet, cancel, take', async ({ browse
   const take = a.getByRole('button', { name: 'Take' });
   await expect(b.getByTestId(/^knob-/)).toHaveText(number); // only the winning knob blinks
   const blinks = (page: Page) => page.getByTestId(`knob-${number}`).evaluate((el) => getComputedStyle(el).animationName === 'none' ? 'no' : getComputedStyle(el).animationIterationCount);
-  expect(await blinks(b)).toBe('5'); // red and green, five seconds
-  expect(await blinks(a)).toBe('infinite'); // the winner's, until Take
+  const ball = (page: Page) => page.getByTestId('ball').locator('..');
+  for (const page of [a, b]) {
+    expect(await blinks(page)).toBe('infinite'); // red and green
+    await expect(ball(page)).toHaveClass(/calling/);
+    await expect(page.getByRole('button', { name: 'Prev Bet' })).toHaveClass(/blink/);
+  }
   await expect(take).toHaveClass(/blink/); // blinking
   // Not taken: nothing is paid, and both keep blinking in the next round.
   await expect(status(a)).toHaveText(/^Please Bet to Start Game/, { timeout: 15_000 });
   expect(await score(a)).toBe(49_000);
   await expect(take).toHaveClass(/blink/);
   expect(await blinks(a)).toBe('infinite');
+  // A bet stops the winning number, Prev Bet and the wheel's centre.
+  await expect(ball(b)).toHaveClass(/calling/);
+  await b.getByRole('button', { name: new RegExp(`^Number ${number},`) }).click();
+  await expect(ball(b)).not.toHaveClass(/calling/);
+  await expect(b.getByRole('button', { name: 'Bet Ok' })).not.toHaveClass(/blink/);
+  expect(await blinks(b)).toBe('no');
+  await expect.poll(() => score(b)).toBe(49_999);
+  await b.getByRole('button', { name: 'Cancel Bet', exact: true }).click();
   await a.reload();
   await expect(take).toHaveClass(/blink/, { timeout: 15_000 });
   await take.click();
   await expect(take).not.toHaveClass(/blink/);
-  await expect(a.getByTestId(/^knob-/)).toHaveCount(0);
+  await expect(a.getByTestId(/^knob-/)).toHaveText(number);
   await expect.poll(() => score(a)).toBe(49_000 + reward);
   await expect.poll(() => score(b)).toBe(50_000);
 
@@ -121,6 +134,7 @@ test('the wheel turns and stops on the winning number', async ({ page }) => {
   expect((await angle()) - before).toBeGreaterThan(90); // clockwise
   const ball = () => page.getByTestId('ball').getAttribute('data-angle').then(Number);
   const turned = await ball();
+  await expect(page.locator('.calling, .knob, .right.blink')).toHaveCount(0); // nothing blinks while it turns
   await page.waitForTimeout(200);
   expect(await ball()).not.toBe(turned); // the centre ball turns by itself
   await expect(status(page)).toHaveText(/^Number \d$/, { timeout: 15_000 });
@@ -139,6 +153,14 @@ test('one clock runs from 59 to 0: it ticks, flashes from 14 to 10, and the whee
     OscillatorNode.prototype.start = function (...a) {
       (window as any).sounds++;
       return start.apply(this, a);
+    };
+    // The wheel's own sound is one recording as long as the spin.
+    const play = AudioBufferSourceNode.prototype.start;
+    (window as any).spins = [];
+    AudioBufferSourceNode.prototype.start = function (...a) {
+      const data = this.buffer!.getChannelData(0);
+      (window as any).spins.push({ seconds: this.buffer!.duration, peak: data.reduce((m, v) => Math.max(m, Math.abs(v)), 0) });
+      return play.apply(this, a);
     };
   });
   await register(page);
@@ -170,6 +192,14 @@ test('one clock runs from 59 to 0: it ticks, flashes from 14 to 10, and the whee
     expect(Math.abs(full[i]!.at - full[i - 1]!.at - 1000)).toBeLessThan(400);
     expect(full[i]!.sounds).toBeGreaterThan(full[i - 1]!.sounds);
   }
+  const spins = await page.evaluate(() => (window as any).spins as { seconds: number; peak: number }[]);
+  expect(spins.length).toBeGreaterThan(0);
+  expect(spins.length).toBeLessThan(4);
+  for (const s of spins) {
+    expect(s.seconds).toBeCloseTo(8, 1);
+    expect(s.peak).toBeGreaterThan(0.2);
+    expect(s.peak).toBeLessThan(1); // not distorted
+  }
   expect(new Set(full.filter((x) => x.hurry).map((x) => x.s))).toEqual(new Set([14, 13, 12, 11, 10]));
   expect(new Set(full.filter((x) => x.moved).map((x) => x.s))).toEqual(new Set([0, 59, 58, 57, 56, 55, 54, 53]));
 });
@@ -187,7 +217,7 @@ test('the table fills the screen and goes full screen on the first click', async
   await expect(page).toHaveURL(/menu$/);
   await page.getByRole('button', { name: 'Logout' }).click();
   await expect(page).toHaveURL(/login$/);
-  await expect(page.getByRole('status')).toHaveText('Logout successfully');
+  await expect(page.getByRole('status')).toHaveText('Logged out successfully!');
   expect(await page.evaluate(() => history.state?.usr ?? null)).toBeNull(); // the next player is not sent to this table
   await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(false);
 });
@@ -267,7 +297,32 @@ test('the page after login: points, only Fun Target, point transfer form, settin
   await expect(page.getByLabel('Logged ID')).toHaveText(name);
   await page.getByRole('button', { name: 'Logout' }).click();
   await expect(page).toHaveURL(/login$/);
-  await expect(page.getByRole('status')).toHaveText('Logout successfully');
+  await expect(page.getByRole('status')).toHaveText('Logged out successfully!');
+});
+
+test('holding a number adds chips until it is let go', async ({ page }) => {
+  test.setTimeout(100_000);
+  await register(page);
+  await page.getByRole('radio', { name: '1 coin chip', exact: true }).click();
+  await expect(page.getByRole('timer')).toHaveText(/0 : (2[7-9]|[34]\d)/, { timeout: 70_000 });
+  const total = async () => Number(await page.getByLabel(/^Total bet/).textContent());
+  await page.getByRole('button', { name: /^Number 3,/ }).click();
+  expect(await total()).toBe(1);
+  await page.getByRole('button', { name: /^Number 7,/ }).hover();
+  await page.mouse.down();
+  await page.waitForTimeout(700);
+  const early = await total();
+  expect(early).toBeGreaterThan(3);
+  await page.waitForTimeout(700);
+  expect(await total()).toBeGreaterThan(early + 3);
+  await page.mouse.up();
+  const end = await total();
+  await expect(status(page)).toHaveText(/BETOK/);
+  await page.waitForTimeout(1500);
+  expect(await total()).toBe(end); // let go: no more, and the server took them all
+  await expect(page.getByLabel(/^Score/)).toHaveText(`${50000 - end}.00`);
+  await page.getByRole('button', { name: /^Number 7,/ }).click(); // a tap still adds one
+  expect(await total()).toBe(end + 1);
 });
 
 test('closing the website ends the login, reloading does not', async ({ page, context }) => {
@@ -306,7 +361,7 @@ test('three spins without a bet log the player out', async ({ page }) => {
   await expect(page).toHaveURL(/play/);
   spin('three');
   await expect(page).toHaveURL(/login$/);
-  await expect(page.getByRole('status')).toHaveText('Logout successfully');
+  await expect(page.getByRole('status')).toHaveText('Logged out successfully!');
   await page.goto('/menu');
   await expect(page).toHaveURL(/login$/);
 });
@@ -379,7 +434,7 @@ test('signing in, guarding pages and signing out', async ({ page }) => {
   await expect(page).toHaveURL(/lobby/);
   await page.getByRole('button', { name: 'Sign out' }).click();
   await expect(page.getByAltText('Funrep')).toBeVisible(); // the logo opens first
-  await expect(page.getByRole('status')).toHaveText('Logout successfully');
+  await expect(page.getByRole('status')).toHaveText('Logged out successfully!');
   await expect(page.getByRole('link')).toHaveCount(0);
   await page.getByLabel('Account').fill(name);
   await page.getByLabel('Password').fill('wrong password');

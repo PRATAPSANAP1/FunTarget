@@ -23,6 +23,9 @@ const STATUS: Record<RoundStatus, string> = {
 };
 /** Chips are sent this long after the last tap, or at once when betting is about to close. */
 const SEND_AFTER_MS = 500;
+/** A number held down for HOLD_MS takes one more chip every REPEAT_MS until it is let go. */
+const HOLD_MS = 300;
+const REPEAT_MS = 80;
 const LAST_CALL_MS = 1500;
 
 /** Position in the 960x540 table picture. `s` is the text size. */
@@ -151,9 +154,9 @@ function Table() {
   useEffect(() => {
     if (won) winSound();
   }, [won]);
-  // The winning number blinks for five seconds; for a player who won, until the coins are taken, in later rounds too.
-  const untaken = g.recent.find((r) => r.roundId === g.pendingReward?.roundId)?.winningNumber;
-  const winnerBlink = g.pendingReward?.roundId === round?.id ? '' : won ? 'steady' : 'brief';
+  // From the moment the wheel stops, the winning number, Prev Bet and the wheel's centre blink until the player bets or the wheel turns again.
+  const lastWinner = winner ?? g.recent[0]?.winningNumber;
+  const calling = lastWinner !== undefined && !repeating && !!round && round.status !== 'SPINNING' && (winner !== null || total === 0);
   const lost = winner !== null && outcome?.reward === 0;
   const stopped = winner !== null;
   useEffect(() => {
@@ -181,12 +184,37 @@ function Table() {
   const tap = useCallback(
     (n: number) => {
       if (open) clickSound();
-      if (!picking) return addChip(n);
+      if (!picking) return void addChip(n);
       setPicking(false);
       void cancelBet(n);
     },
     [picking, open],
   );
+  const holding = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const held = useRef(false); // chips went on while holding, so letting go must not add another
+  const letGo = () => clearTimeout(holding.current);
+  const hold = (n: number) => {
+    letGo();
+    held.current = false;
+    if (picking) return;
+    const more = () => {
+      if (!addChip(n)) return; // betting closed, or a limit was reached
+      held.current = true;
+      clickSound();
+      holding.current = setTimeout(more, REPEAT_MS);
+    };
+    holding.current = setTimeout(more, HOLD_MS);
+  };
+  useEffect(() => {
+    // Anywhere, as a button that has just been disabled does not hear it.
+    const stop = () => clearTimeout(holding.current);
+    const events = ['pointerup', 'pointercancel', 'blur'];
+    events.forEach((e) => addEventListener(e, stop));
+    return () => {
+      stop();
+      events.forEach((e) => removeEventListener(e, stop));
+    };
+  }, []);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
@@ -241,7 +269,7 @@ function Table() {
 
   return (
     <div className="table art" style={{ backgroundImage: `url(${tableArt})` }}>
-      <PictureWheel key={g.room!.id} spin={spin} resting={(g.recent[0]?.winningNumber ?? 0) * 36} restingBall={pictureAngle(g.recent[0]?.picture ?? 4)} now={serverNow} />
+      <PictureWheel key={g.room!.id} spin={spin} resting={(g.recent[0]?.winningNumber ?? 0) * 36} restingBall={pictureAngle(g.recent[0]?.picture ?? 4)} now={serverNow} blink={calling} />
 
       <img className="at banner" style={at(315, 350, 340, 90)} src={bannerArt} alt="" draggable={false} />
       <div aria-hidden>
@@ -285,7 +313,7 @@ function Table() {
       <button className={`hit at ${picking ? 'lit' : ''}`} style={at(645, 396, 146, 34)} aria-label="Cancel Specific Bet" aria-pressed={picking} disabled={!canCancel} onClick={() => setPicking(!picking)} />
       {ready && <img className="at pointer-events-none max-w-none" style={at(851, 391, 109, 27)} src={betOkArt} alt="" draggable={false} />}
       <button
-        className={`hit at right ${gameOver ? 'blink' : flash ? 'flash' : ''}`}
+        className={`hit at right ${calling && !ready ? 'blink' : flash ? 'flash' : ''}`}
         style={at(854, 386, 106, 34)}
         onAnimationEnd={() => setFlash(false)}
         aria-label={ready ? 'Bet Ok' : 'Prev Bet'}
@@ -313,8 +341,8 @@ function Table() {
                   <span className="at" style={{ ...at(padX(i) - 24, 465.5, 48, 38), backgroundImage: `url(${greenArt})`, backgroundSize: '1000% 100%', backgroundPosition: `${(i / 9) * 100}% 0` }} />
                 </>
               )}
-              {(winner === null ? amount > 0 || untaken === n : winner === n) && (
-                <span className={`knob at text serif ${winner === n ? `win ${winnerBlink}` : winner === null && untaken === n ? 'win' : ''}`} style={at(padX(i) - 17, 471.7, 34, 25.5, 19)} data-testid={`knob-${n}`} aria-hidden>
+              {(amount > 0 || (calling && lastWinner === n)) && (
+                <span className={`knob at text serif ${calling && lastWinner === n ? 'win' : ''}`} style={at(padX(i) - 17, 471.7, 34, 25.5, 19)} data-testid={`knob-${n}`} aria-hidden>
                   {n}
                 </span>
               )}
@@ -322,7 +350,13 @@ function Table() {
                 className="hit at"
                 style={at(padX(i) - 44, 440, 88, 68)}
                 disabled={!open || !online || (picking && !amount)}
-                onClick={() => tap(n)}
+                onPointerDown={(e) => e.button === 0 && hold(n)}
+                onPointerLeave={letGo}
+                onContextMenu={(e) => e.preventDefault()}
+                onClick={(e) => {
+                  if (held.current && e.detail) held.current = false;
+                  else tap(n);
+                }}
                 aria-label={`Number ${n}, pays ${round?.multipliers[n] ?? 0} times.${amount ? ` ${coins(amount)} on it.` : ''}`}
               />
             </div>

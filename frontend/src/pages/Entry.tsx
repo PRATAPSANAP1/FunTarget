@@ -47,7 +47,7 @@ function leaveWebsite() {
 }
 
 const GREETING = 'Please Now Login';
-const GOODBYE = 'Logout successfully';
+const GOODBYE = 'Logged out successfully!';
 
 /** Position on the 1600x738 login design. */
 const box = (x: number, y: number, w: number, h: number): CSSProperties => ({ left: `${x / 16}%`, top: `${y / 7.38}%`, width: `${w / 16}%`, height: `${h / 7.38}%` });

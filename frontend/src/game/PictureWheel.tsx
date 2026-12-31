@@ -4,6 +4,7 @@ import coinsArt from '../assets/coins.webp';
 import hubArt from '../assets/hub.webp';
 import blurArt from '../assets/wheel-blur.webp';
 import wheelArt from '../assets/wheel.webp';
+import { spinSound } from './sound';
 import { BALL_FACES, BALL_STEP, BallMotion, blurAt, prefersReducedMotion, WheelMotion, type Spin } from './spin';
 
 const BALL = 440; // pixels across, in the picture and on the canvas
@@ -50,7 +51,7 @@ function ballPainter(canvas: HTMLCanvasElement, art: HTMLImageElement) {
 }
 
 /** Inside the pictured rim: the numbered ring turning clockwise, and the centre ball turning sideways. In front, the coins and chest. */
-export function PictureWheel({ spin, resting, restingBall, now }: { spin: Spin | null; resting: number; restingBall: number; now: () => number }) {
+export function PictureWheel({ spin, resting, restingBall, now, blink }: { spin: Spin | null; resting: number; restingBall: number; now: () => number; blink: boolean }) {
   const rotor = useRef<HTMLDivElement>(null);
   const blur = useRef<HTMLImageElement>(null);
   const ball = useRef<HTMLCanvasElement>(null);
@@ -109,7 +110,11 @@ export function PictureWheel({ spin, resting, restingBall, now }: { spin: Spin |
       if (spin && time < spin.endsAt) frame = requestAnimationFrame(draw);
     };
     draw();
-    return () => cancelAnimationFrame(frame);
+    const quiet = spin && now() < spin.endsAt ? spinSound(motion.current!.total, spin.startsAt, spin.endsAt, now) : undefined;
+    return () => {
+      cancelAnimationFrame(frame);
+      quiet?.();
+    };
   }, [spin, now, paintBall]);
   return (
     <>
@@ -120,7 +125,7 @@ export function PictureWheel({ spin, resting, restingBall, now }: { spin: Spin |
             <img src={wheelArt} alt="" draggable={false} />
             <img ref={blur} src={blurArt} alt="" draggable={false} style={{ opacity: 0 }} />
           </div>
-          <div className="ball3d">
+          <div className={`ball3d ${blink ? 'calling' : ''}`}>
             <canvas ref={ball} width={BALL} height={BALL} data-testid="ball" />
           </div>
         </div>
