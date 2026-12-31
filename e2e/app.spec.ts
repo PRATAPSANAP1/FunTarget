@@ -27,6 +27,15 @@ const status = (page: Page) => page.locator('.table [role=status]');
 test('a full round: two players, one result, bet, cancel, take', async ({ browser }) => {
   test.setTimeout(200_000);
   const [a, b] = [await (await browser.newContext()).newPage(), await (await browser.newContext()).newPage()];
+  // Notes the length of every recording that is played.
+  await a.addInitScript(() => {
+    const play = AudioBufferSourceNode.prototype.start;
+    (window as any).played = [];
+    AudioBufferSourceNode.prototype.start = function (...args) {
+      (window as any).played.push(this.buffer!.duration);
+      return play.apply(this, args);
+    };
+  });
   await Promise.all([register(a), register(b)]);
   await Promise.all([joinRoom(a, 'Gold Wheel'), joinRoom(b, 'Gold Wheel')]);
   // Start from a fresh betting window so there is time to act.
@@ -91,7 +100,10 @@ test('a full round: two players, one result, bet, cancel, take', async ({ browse
   await b.getByRole('button', { name: 'Cancel Bet', exact: true }).click();
   await a.reload();
   await expect(take).toHaveClass(/blink/, { timeout: 15_000 });
+  const takeSounds = () => a.evaluate(() => (window as any).played.filter((s: number) => Math.abs(s - 1.99) < 0.02).length);
+  expect(await takeSounds()).toBe(0);
   await take.click();
+  await expect.poll(takeSounds).toBe(1); // the chime and the coins being counted
   await expect(take).not.toHaveClass(/blink/);
   await expect(a.getByTestId(/^knob-/)).toHaveText(number);
   await expect.poll(() => score(a)).toBe(49_000 + reward);

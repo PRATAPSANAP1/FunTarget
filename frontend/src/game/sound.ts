@@ -1,7 +1,8 @@
-/* The table's sounds. All are made in the browser but the recordings: the clock's tick, picking a chip, a bet going up and the wheel.
+/* The table's sounds. All are made in the browser but the recordings: the clock's tick, picking a chip, a bet going up, taking a win and the wheel.
    Those are files of their own (no-inline), as the site's rules do not let a page fetch data: addresses. */
 import increaseUrl from '../assets/increase.wav?url&no-inline';
 import moneyUrl from '../assets/money.wav?url&no-inline';
+import takeUrl from '../assets/take.wav?url&no-inline';
 import tickUrl from '../assets/tick.wav?url&no-inline';
 import spinUrl from '../assets/spin.mp3?url&no-inline';
 
@@ -70,6 +71,7 @@ function recording(url: string) {
 const tick = recording(tickUrl);
 const money = recording(moneyUrl);
 const increase = recording(increaseUrl);
+const take = recording(takeUrl);
 const wheel = recording(spinUrl);
 
 /** The clock: the same tick every second. */
@@ -94,12 +96,8 @@ export const clickSound = () =>
     knock('triangle', 1500, 0.35, 0.06, 0.045);
   });
 
-/** The Take button: one light, high tick. */
-export const takeSound = () =>
-  play(() => {
-    knock('square', 3200, 0.2, 0.025);
-    knock('triangle', 2600, 0.4, 0.05);
-  });
+/** The Take button: a chime, then the coins being counted. */
+export const takeSound = () => play(take.play);
 
 /** Where in the wheel's recording its rattle ends and the chime begins, in seconds. */
 const CHIME = 8.02;

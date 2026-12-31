@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BALL_CYCLE, BALL_STEP, BallMotion, pictureAngle, spinProgress, wheelAngle } from './spin';
+import { BALL_CYCLE, BALL_STEP, BallMotion, pictureAngle, spinProgress, wheelAngle, WheelMotion } from './spin';
 
 const mod = (a: number) => ((a % 360) + 360) % 360;
 
@@ -17,6 +17,14 @@ describe('wheel motion', () => {
     expect(v.slice(12, 100).every((x) => x > peak * 0.999)).toBe(true);
     expect(v.slice(101).every((x, i) => x < v[i + 100]!)).toBe(true);
     expect(v.at(-1)!).toBeLessThan(peak / 100);
+  });
+  it('turns as fast as the wheel in the video its sound is from', () => {
+    const wheel = new WheelMotion();
+    const spin = { key: 'a', finalAngle: 180, picture: 1, startsAt: 0, endsAt: 8000 };
+    wheel.update(spin, 0);
+    const speed = wheel.update(spin, 2000) - wheel.update(spin, 3000);
+    expect(speed).toBeGreaterThan(290);
+    expect(speed).toBeLessThan(380);
   });
   it('has no jump in speed between its parts', () => {
     const d = (t: number) => (spinProgress(t + 1e-5) - spinProgress(t)) / 1e-5;

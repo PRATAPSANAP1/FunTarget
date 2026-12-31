@@ -173,11 +173,11 @@ button:not(:disabled), a, select { cursor: pointer; }
 .hit.lit { animation: lit .6s ease-in-out infinite alternate; }
 @keyframes lit { to { box-shadow: inset 0 0 calc(10 * var(--p)) #ffe08a, 0 0 calc(14 * var(--p)) #ffd76a; } }
 /* The red part of a pictured button turns faint yellow, not its gold frame: Take after a win and Prev Bet after the wheel stops keep
-   blinking, Bet Ok flashes when pressed. The shapes lie a little inside the red in the
-   table picture, so a red edge always parts the yellow from the gold frame, which must not seem to blink. The
+   blinking, Bet Ok flashes when pressed. The shapes cover all of the red in the
+   table picture, just over the edge of the gold frame, so no red edge is left around the yellow. The
    label is written again in dark red, as the picture's white one cannot be read on yellow. */
-.blink::before, .flash::before { content: attr(aria-label); position: absolute; inset: 0; display: grid; place-items: center; padding-top: calc(2.4 * var(--p)); font: 600 calc(13.4 * var(--p)) 'Segoe UI', Roboto, 'Open Sans', Arial, sans-serif; line-height: 1; white-space: nowrap; color: #8a0000; background: #fff2a0; clip-path: polygon(6.4% 33.5%, 85.0% 33.5%, 88.5% 39.1%, 90.1% 52.9%, 89.3% 64.4%, 87.3% 71.6%, 85.1% 74.6%, 14.3% 74.6%, 10.6% 61.0%, 7.7% 45.0%); animation: blink .7s steps(1) infinite; pointer-events: none; }
-.blink.right::before, .flash.right::before { clip-path: polygon(14.6% 32.5%, 85.4% 32.7%, 88.9% 46.3%, 91.9% 59.4%, 93.7% 73.4%, 15.0% 73.4%, 12.1% 68.2%, 10.3% 58.7%, 9.9% 52.8%, 10.5% 43.3%, 12.4% 35.5%); }
+.blink::before, .flash::before { content: attr(aria-label); position: absolute; inset: 0; display: grid; place-items: center; padding-top: calc(2.4 * var(--p)); font: 600 calc(13.4 * var(--p)) 'Segoe UI', Roboto, 'Open Sans', Arial, sans-serif; line-height: 1; white-space: nowrap; color: #8a0000; background: #fff2a0; clip-path: polygon(3.5% 29.9%, 3.5% 34.8%, 6.9% 57.4%, 11.9% 77.0%, 13.7% 80.9%, 86.0% 81.9%, 89.0% 77.9%, 90.9% 72.1%, 92.4% 62.3%, 92.4% 47.5%, 90.9% 36.8%, 88.4% 28.9%, 84.4% 26.0%, 4.8% 27.0%); animation: blink .7s steps(1) infinite; pointer-events: none; }
+.blink.right::before, .flash.right::before { clip-path: polygon(7.7% 47.5%, 7.7% 60.3%, 9.0% 69.1%, 11.2% 77.0%, 14.3% 80.9%, 95.1% 80.9%, 96.4% 77.9%, 96.4% 73.0%, 92.9% 50.5%, 87.6% 28.9%, 85.7% 26.0%, 13.7% 26.0%, 11.5% 28.9%, 9.6% 34.8%); }
 .hit:is(.blink, .flash):not(:disabled) { background: none; }
 .flash::before { animation: blink .3s steps(1) 3 both; }
 @keyframes blink { 0% { opacity: 1; } 50%, 100% { opacity: 0; } }
@@ -203,6 +203,8 @@ button:not(:disabled), a, select { cursor: pointer; }
 /* Inside a number's knob, within its gold rim: dark green while there is a bet on it. The winning number blinks between
    its colour in the table picture and dark green until the player bets or the wheel turns again. */
 .knob { border-radius: 50%; color: #fff; text-shadow: calc(1 * var(--p)) calc(1 * var(--p)) calc(1 * var(--p)) #000a; background: radial-gradient(closest-side, #0a6b1c, #064d12 70%, #023a0b); pointer-events: none; }
+/* The winning number: white in the middle, blackish green at the edge. */
+.knob.win { color: #02240a; text-shadow: none; background: radial-gradient(closest-side, #fff 0 34%, #7fc48c 52%, #0a5a1c 72%, #011a07); }
 .win { animation: blink 1s steps(1) infinite; pointer-events: none; }
 /* The Fun Target sign: its yellow letters on dark red fade slowly in and out over the white ones on red in the table picture. */
 .banner { max-width: none; opacity: 0; animation: banner 1.2s ease-in-out infinite alternate; pointer-events: none; }

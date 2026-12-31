@@ -5,7 +5,7 @@
  */
 const ACCEL = 0.06; // share of the spin spent speeding up
 const COAST = 0.5; // full speed until here: clock 0, 59, 58, 57. Then it slows down from 56 and stops on 52.
-const DECAY = 2; // higher = longer, gentler coast to a stop
+const DECAY = 1; // 1 = slows evenly, as in SpinRotate.mp4, which the wheel's sound is from. Higher = longer, gentler coast to a stop
 
 // Velocity rises smoothly over ACCEL, holds until COAST, then falls as (1-x)^DECAY. These are the areas under each part.
 const AREA_UP = ACCEL / 2;
@@ -56,7 +56,7 @@ export class WheelMotion {
       this.from = this.angle % 360;
     }
     const duration = spin.endsAt - spin.startsAt;
-    const turns = reducedMotion ? 0 : Math.max(2, Math.round(duration / 444));
+    const turns = reducedMotion ? 0 : Math.max(2, Math.round(duration / 1600)); // about 330 degrees a second at full speed, as in the video
     return (this.angle = wheelAngle(this.from, spin.finalAngle, turns, (now - spin.startsAt) / duration));
   }
 }
@@ -83,7 +83,7 @@ export class BallMotion {
       this.from = this.angle;
     }
     const duration = spin.endsAt - spin.startsAt;
-    const turns = reducedMotion ? 0 : Math.max(1, Math.round(duration / 1600));
+    const turns = reducedMotion ? 0 : Math.max(1, Math.round(duration / 4000)); // about two pictures a second, as in the video
     const distance = turns * BALL_CYCLE + ((this.from - pictureAngle(spin.picture) + BALL_CYCLE) % BALL_CYCLE);
     const angle = this.from - distance * spinProgress((now - spin.startsAt) / duration);
     return (this.angle = ((angle % BALL_CYCLE) + BALL_CYCLE) % BALL_CYCLE);
