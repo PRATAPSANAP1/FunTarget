@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import betOkArt from '../assets/bet-ok.webp';
+import betOkLitArt from '../assets/bet-ok-lit.webp';
+import prevBetLitArt from '../assets/prev-bet-lit.webp';
+import takeLitArt from '../assets/take-lit.webp';
 import greenArt from '../assets/numbers-green.webp';
 import bannerArt from '../assets/banner-lit.webp';
 import tableArt from '../assets/table.webp';
@@ -313,7 +316,7 @@ function Table() {
 
       <button
         className={`hit at ${g.pendingReward ? 'blink' : ''}`}
-        style={at(0, 386, 108, 34)}
+        style={{ ...at(0, 386, 108, 34), '--lit': `url(${takeLitArt})` } as CSSProperties}
         aria-label="Take"
         disabled={!g.pendingReward || !online}
         onClick={() => {
@@ -326,7 +329,7 @@ function Table() {
       {ready && <img className="at pointer-events-none max-w-none" style={at(851, 391, 109, 27)} src={betOkArt} alt="" draggable={false} />}
       <button
         className={`hit at right ${calling && !ready ? 'blink' : flash ? 'flash' : ''}`}
-        style={at(854, 386, 106, 34)}
+        style={{ ...at(854, 386, 106, 34), '--lit': `url(${ready ? betOkLitArt : prevBetLitArt})` } as CSSProperties}
         onAnimationEnd={() => setFlash(false)}
         aria-label={ready ? 'Bet Ok' : 'Prev Bet'}
         disabled={!online || repeating || !(open || (stopped && !ready))}
@@ -352,12 +355,9 @@ function Table() {
                 </span>
               )}
               {(amount > 0 || win) && (
-                <>
-                  <span className={`at ${win ? 'win' : ''}`} style={{ ...at(padX(i) - 24, 465.5, 48, 38), backgroundImage: `url(${greenArt})`, backgroundSize: '1000% 100%', backgroundPosition: `${(i / 9) * 100}% 0` }} />
-                  <span className={`knob at text serif ${win ? 'win' : ''}`} style={at(padX(i) - 17, 471.7, 34, 25.5, 19)} data-testid={`knob-${n}`} aria-hidden>
-                    {n}
-                  </span>
-                </>
+                <span className={`knob at ${win ? 'win' : ''}`} style={{ ...at(padX(i) - 24, 465.5, 48, 38), backgroundImage: `url(${greenArt})`, backgroundPosition: `${(i / 9) * 100}% 0` }} data-testid={`knob-${n}`} aria-hidden>
+                  {n}
+                </span>
               )}
               <button
                 className="hit at"

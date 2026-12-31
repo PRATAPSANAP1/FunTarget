@@ -225,10 +225,10 @@ export function Menu() {
         <div className="fill" inert={popup !== null}>
           <h1 className="sr-only">Logged in</h1>
           <img src={menuArt} alt="" draggable={false} style={box(0, 0, 1600, 738)} />
-          <output className="value" style={box(319, 19, 190, 30)} aria-label="Logged ID">
+          <output className="value" style={box(270, 19, 235, 30)} aria-label="Logged ID">
             {shownAccount(me?.username ?? '')}
           </output>
-          <output className="value" style={box(734, 19, 260, 30)} aria-label="Points">
+          <output className="value" style={box(681, 19, 313, 30)} aria-label="Points">
             {(multiplayer ? 0 : (me?.balance ?? 0)).toFixed(2)}
           </output>
           <input type="radio" name="wallet" style={box(88, 56, 124, 22)} aria-label="GK Points" checked={!multiplayer} onChange={() => setMultiplayer(false)} />

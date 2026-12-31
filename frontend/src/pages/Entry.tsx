@@ -83,7 +83,7 @@ export function LoginScreen() {
       <h1 className="sr-only">Login</h1>
       <form className="login" onSubmit={(e) => void submit(e)}>
         <img src={loginArt} alt="" draggable={false} style={box(0, 0, 1600, 738)} />
-        <p role={response.error ? 'alert' : 'status'} className="response" style={box(256, 4, 1300, 34)}>
+        <p role={response.error ? 'alert' : 'status'} className="response" style={box(212, 4, 1344, 34)}>
           {t(response.text)}
         </p>
         <input className="account" style={box(456, 584, 194, 34)} name="account" aria-label="Account" title="Account number" autoComplete="off" autoCapitalize="none" spellCheck={false} required maxLength={254} />

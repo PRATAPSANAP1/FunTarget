@@ -96,7 +96,7 @@ button:not(:disabled), a, select { cursor: pointer; }
 .response[role='alert'] { color: #ff8a5c; }
 .login button { outline: none; }
 /* Under the pointer a yellow light shows around the letters of Enter and around the emblem over CLOSE, and CLOSE turns red. */
-.login .light { position: absolute; left: calc(-15 * var(--v)); top: calc(-1500% / 70); width: calc(100% + 30 * var(--v)); height: calc(10000% / 70); opacity: 0; transition: opacity .2s; pointer-events: none; }
+.login img.light { position: absolute; left: calc(-15 * var(--v)); top: calc(-1500% / 70); width: calc(100% + 30 * var(--v)); height: calc(10000% / 70); opacity: 0; transition: opacity .2s; pointer-events: none; }
 .login .leave .light { top: calc(-1500% / 262); height: calc(29200% / 262); }
 .leave .red { position: absolute; left: 14.55%; top: 82.44%; width: 72.73%; height: 16.03%; opacity: 0; transition: opacity .2s; }
 :is(.enter, .leave):is(:hover, :focus-visible, :active) :is(.light, .red) { opacity: 1; }
@@ -173,11 +173,8 @@ button:not(:disabled), a, select { cursor: pointer; }
 .hit.lit { animation: lit .6s ease-in-out infinite alternate; }
 @keyframes lit { to { box-shadow: inset 0 0 calc(10 * var(--p)) #ffe08a, 0 0 calc(14 * var(--p)) #ffd76a; } }
 /* The red part of a pictured button turns faint yellow, not its gold frame: Take after a win and Prev Bet after the wheel stops keep
-   blinking, Bet Ok flashes when pressed. The shapes cover all of the red in the
-   table picture, just over the edge of the gold frame, so no red edge is left around the yellow. The
-   label is written again in dark red, as the picture's white one cannot be read on yellow. */
-.blink::before, .flash::before { content: attr(aria-label); position: absolute; inset: 0; display: grid; place-items: center; padding-top: calc(2.4 * var(--p)); font: 600 calc(13.4 * var(--p)) 'Segoe UI', Roboto, 'Open Sans', Arial, sans-serif; line-height: 1; white-space: nowrap; color: #8a0000; background: #fff2a0; clip-path: polygon(3.5% 29.9%, 3.5% 34.8%, 6.9% 57.4%, 11.9% 77.0%, 13.7% 80.9%, 86.0% 81.9%, 89.0% 77.9%, 90.9% 72.1%, 92.4% 62.3%, 92.4% 47.5%, 90.9% 36.8%, 88.4% 28.9%, 84.4% 26.0%, 4.8% 27.0%); animation: blink .7s steps(1) infinite; pointer-events: none; }
-.blink.right::before, .flash.right::before { clip-path: polygon(7.7% 47.5%, 7.7% 60.3%, 9.0% 69.1%, 11.2% 77.0%, 14.3% 80.9%, 95.1% 80.9%, 96.4% 77.9%, 96.4% 73.0%, 92.9% 50.5%, 87.6% 28.9%, 85.7% 26.0%, 13.7% 26.0%, 11.5% 28.9%, 9.6% 34.8%); }
+   blinking, Bet Ok flashes when pressed. --lit is that part of the button's own picture in yellow, so the letters stay as they are. */
+.blink::before, .flash::before { content: ''; position: absolute; inset: 0; background: var(--lit) 0 0 / 100% 100% no-repeat; animation: blink .7s steps(1) infinite; pointer-events: none; }
 .hit:is(.blink, .flash):not(:disabled) { background: none; }
 .flash::before { animation: blink .3s steps(1) 3 both; }
 @keyframes blink { 0% { opacity: 1; } 50%, 100% { opacity: 0; } }
@@ -200,13 +197,11 @@ button:not(:disabled), a, select { cursor: pointer; }
 /* The lights around the time field, flashing in the last seconds before the numbers run out. */
 .hurry { position: absolute; inset: 0; border-radius: calc(9 * var(--p)); animation: hurry 1s steps(1) infinite; pointer-events: none; }
 @keyframes hurry { 0% { box-shadow: 0 0 calc(3 * var(--p)) calc(2 * var(--p)) #ffe600; } 50% { box-shadow: none; } }
-/* Inside a number's knob, within its gold rim: dark green while there is a bet on it. The winning number blinks between
-   its colour in the table picture and dark green until the player bets or the wheel turns again. */
-.knob { border-radius: 50%; color: #fff; text-shadow: calc(1 * var(--p)) calc(1 * var(--p)) calc(1 * var(--p)) #000a; background: radial-gradient(closest-side, #0a6b1c, #064d12 70%, #023a0b); pointer-events: none; }
-/* The winning number: white in the middle, blackish green at the edge. */
-.knob.win { color: #02240a; text-shadow: none; background: radial-gradient(closest-side, #fff 0 34%, #7fc48c 52%, #0a5a1c 72%, #011a07); }
+/* A number's green picture, over the orange one in the table picture while there is a bet on it. The winning number blinks between
+   the two until the player bets or the wheel turns again. The number is in the picture; the text is only for the tests. */
+.knob { background-size: 1000% 100%; color: #0000; font-size: 0; pointer-events: none; }
 .win { animation: blink 1s steps(1) infinite; pointer-events: none; }
-/* The Fun Target sign: its yellow letters on dark red fade slowly in and out over the white ones on red in the table picture. */
+/* The Fun Target sign: its yellow letters on bright red with an orange glow fade slowly in and out over the white ones on red in the table picture. */
 .banner { max-width: none; opacity: 0; animation: banner 1.2s ease-in-out infinite alternate; pointer-events: none; }
 @keyframes banner { 0%, 15% { opacity: 0; } 85%, 100% { opacity: 1; } }
 /* Light over the stars in the table picture, each twinkling at its own moment. */
