@@ -230,7 +230,7 @@ test('CLOSE lights up, turns red and leaves the website', async ({ page, context
   await expect(close.locator('.red')).toHaveCSS('opacity', '0');
   await close.hover();
   await expect(close.locator('.red')).toHaveCSS('opacity', '1');
-  await expect(close.locator('.emblem')).toHaveCSS('filter', /drop-shadow/);
+  await expect(close.locator('.light')).toHaveCSS('opacity', '1');
   await close.click();
   await expect.poll(() => page.isClosed() || !page.url().includes('localhost')).toBe(true);
 });
@@ -325,6 +325,19 @@ test('holding a number adds chips until it is let go', async ({ page }) => {
   expect(await total()).toBe(end + 1);
 });
 
+test('the app is called FunGame, and the logo shows only for a moment before the login', async ({ page, request }) => {
+  const manifest = await (await request.get('/manifest.webmanifest')).json();
+  expect([manifest.name, manifest.short_name]).toEqual(['FunGame', 'FunGame']);
+  for (const icon of manifest.icons) expect((await request.get(icon.src)).headers()['content-type']).toBe('image/png');
+  await page.goto('/');
+  await expect(page).toHaveTitle('FunGame');
+  await page.getByAltText('Funrep').waitFor();
+  const shown = Date.now();
+  await expect(page.getByLabel('Account')).toBeVisible();
+  expect(Date.now() - shown).toBeLessThan(1500);
+  await expect(page.getByLabel('Account')).not.toHaveAttribute('placeholder');
+});
+
 test('closing the website ends the login, reloading does not', async ({ page, context }) => {
   await register(page);
   await page.reload();
@@ -334,7 +347,7 @@ test('closing the website ends the login, reloading does not', async ({ page, co
   const again = await context.newPage();
   await again.goto('/menu');
   await expect(again).toHaveURL(/login$/);
-  await expect(again.getByAltText('Please Now Login')).toBeVisible();
+  await expect(again.getByText('Please Now Login')).toBeVisible();
 });
 
 test('three spins without a bet log the player out', async ({ page }) => {

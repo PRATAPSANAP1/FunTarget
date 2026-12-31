@@ -21,7 +21,7 @@ const schema = z.object({
   PROXY_SECRET: optional.pipe(z.string().min(32).optional()),
   RATE_LIMIT_SCALE: z.coerce.number().positive().default(1),
   SMTP_URL: optional,
-  MAIL_FROM: z.string().default('FUN TARGET <no-reply@example.com>'),
+  MAIL_FROM: z.string().default('FunGame <no-reply@example.com>'),
 });
 
 const parsed = schema.safeParse(process.env);

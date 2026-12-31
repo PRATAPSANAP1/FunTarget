@@ -2,25 +2,23 @@ import { useEffect, useState, type CSSProperties, type FormEvent } from 'react';
 import { Navigate, useLocation } from 'react-router';
 import bannerArt from '../assets/banner-lit.webp';
 import coinsArt from '../assets/coins.webp';
+import loginArt from '../assets/login/background.webp';
+import closeRedArt from '../assets/login/close-red.webp';
 import hubArt from '../assets/hub.webp';
 import logoArt from '../assets/logo.webp';
 import tableArt from '../assets/table.webp';
 import wheelArt from '../assets/wheel.webp';
 import { errorMessage, getPublic } from '../lib/api';
 import { ACCOUNT_PREFIX, accountOf } from '../lib/format';
-import { useLanguage, useT } from '../lib/i18n';
+import { useT } from '../lib/i18n';
 import { landing, useSession } from '../lib/session';
 import type { RoomSummary } from '../lib/types';
 import { goLandscape, OpeningTable, Stage } from '../ui/Stage';
 import { menuPictures } from './Menu';
 
-const loginFiles = import.meta.glob<string>('../assets/login/*.webp', { eager: true, import: 'default' });
-/** Login picture parts by file name. */
-const part = (name: string) => loginFiles[`../assets/login/${name}.webp`]!;
-
 /** Where CLOSE goes when the browser will not let a page close its own tab. */
 const OUTSIDE = 'https://www.google.com/';
-const SPLASH_MS = 3000;
+const SPLASH_MS = 500;
 
 /** The way in: logo, then login on the same page, then the menu. */
 export function Entry() {
@@ -28,7 +26,7 @@ export function Entry() {
   const status = useSession((s) => s.status);
   useEffect(() => {
     // Fetched behind the logo so the next screens appear at once.
-    for (const src of [...Object.values(loginFiles), tableArt, wheelArt, hubArt, coinsArt, bannerArt]) new Image().src = src;
+    for (const src of [loginArt, closeRedArt, tableArt, wheelArt, hubArt, coinsArt, bannerArt]) new Image().src = src;
     const t = setTimeout(() => setSplash(false), SPLASH_MS);
     return () => clearTimeout(t);
   }, []);
@@ -52,12 +50,9 @@ const GOODBYE = 'Logged out successfully!';
 /** Position on the 1600x738 login design. */
 const box = (x: number, y: number, w: number, h: number): CSSProperties => ({ left: `${x / 16}%`, top: `${y / 7.38}%`, width: `${w / 16}%`, height: `${h / 7.38}%` });
 
-const Art = ({ name, at, fill, glow }: { name: string; at: CSSProperties; fill?: boolean; glow?: boolean }) => <img src={part(name)} alt="" draggable={false} style={at} className={`${fill ? '' : 'object-contain'} ${glow ? 'glow' : ''}`} />;
-
 export function LoginScreen() {
   const { status, me, loggedOut, start } = useSession();
   const t = useT();
-  const english = useLanguage((s) => s.language === 'en');
   const from = (useLocation().state as { from?: string } | null)?.from;
   const [response, setResponse] = useState({ text: loggedOut ? GOODBYE : GREETING, error: false });
   const [busy, setBusy] = useState(false);
@@ -86,30 +81,19 @@ export function LoginScreen() {
     <Stage>
       <h1 className="sr-only">Login</h1>
       <form className="login" onSubmit={(e) => void submit(e)}>
-        <Art name="background" at={box(0, 0, 1600, 738)} fill />
-        <Art name="bar" at={box(0, 151, 1600, 142)} fill glow />
-        <Art name="shield" at={box(385, 40, 590, 404)} glow />
-        <Art name="mascot" at={box(60, 298, 400, 262)} glow />
-        <Art name="tagline-1" at={box(870, 300, 516, 56)} />
-        <Art name="tagline-2" at={box(1234, 380, 368, 56)} />
-        <Art name="response" at={box(6, 4, 232, 40)} />
-        <p role={response.error ? 'alert' : 'status'} className="response" style={box(250, 4, 1300, 40)}>
-          {english && response.text === GREETING ? <img src={part('please-now-login')} alt={GREETING} draggable={false} /> : t(response.text)}
+        <img src={loginArt} alt="" draggable={false} style={box(0, 0, 1600, 738)} />
+        <p role={response.error ? 'alert' : 'status'} className="response" style={box(256, 4, 1300, 34)}>
+          {t(response.text)}
         </p>
-        <Art name="account" at={box(60, 570, 302, 60)} />
-        <Art name="password" at={box(60, 640, 348, 64)} />
-        <Art name="field" at={box(410, 580, 280, 46)} fill />
-        <Art name="field" at={box(410, 654, 280, 46)} fill />
-        <input className="account" style={box(418, 585, 264, 36)} name="account" aria-label="Account" title="Account number" placeholder="00000000" autoComplete="off" autoCapitalize="none" spellCheck={false} required maxLength={254} />
-        <span className="prefix" style={box(418, 585, 48, 36)} aria-hidden="true">{ACCOUNT_PREFIX}</span>
-        <input style={box(418, 659, 264, 36)} name="password" type="password" aria-label="Password" autoComplete="current-password" required maxLength={128} />
-        <button className="enter" style={box(742, 652, 198, 88)} aria-label="Enter" disabled={busy}>
-          <img src={part('enter')} alt="" draggable={false} />
+        <input className="account" style={box(456, 584, 194, 34)} name="account" aria-label="Account" title="Account number" autoComplete="off" autoCapitalize="none" spellCheck={false} required maxLength={254} />
+        <span className="prefix" style={box(456, 584, 46, 34)} aria-hidden="true">{ACCOUNT_PREFIX}</span>
+        <input style={box(456, 653, 193, 34)} name="password" type="password" aria-label="Password" autoComplete="current-password" required maxLength={128} />
+        <button className="enter" style={box(752, 662, 178, 70)} aria-label="Enter" disabled={busy}>
+          <span className="light" />
         </button>
-        <button type="button" className="leave" style={box(1158, 472, 220, 266)} aria-label="Close" onClick={leaveWebsite}>
-          <img className="emblem" src={part('emblem')} alt="" draggable={false} />
-          <img className="sign" src={part('close')} alt="" draggable={false} />
-          <img className="sign red" src={part('close-red')} alt="" draggable={false} />
+        <button type="button" className="leave" style={box(1158, 472, 220, 262)} aria-label="Close" onClick={leaveWebsite}>
+          <span className="light" />
+          <img className="red" src={closeRedArt} alt="" draggable={false} />
         </button>
       </form>
     </Stage>

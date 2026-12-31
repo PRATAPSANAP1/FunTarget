@@ -33,7 +33,7 @@ export function Shell() {
       </a>
       <header className="sticky top-0 z-30 border-b border-line bg-ink/95">
         <div className="mx-auto flex h-16 max-w-[1240px] items-center gap-3 px-4">
-          <Link to="/home" aria-label="FUN TARGET home">
+          <Link to="/home" aria-label="FunGame home">
             <Logo className="text-2xl sm:text-3xl" />
           </Link>
           <nav className="ml-4 hidden gap-1 md:flex" aria-label="Main">

@@ -23,7 +23,7 @@ export function Logo({ className = 'text-3xl' }: { className?: string }) {
   return (
     <span className={`inline-flex items-center gap-[.3em] font-display font-black leading-none text-bright ${className}`}>
       <img src="/favicon.svg" alt="" className="h-[1em] w-[1em]" />
-      FUN TARGET
+      FunGame
     </span>
   );
 }

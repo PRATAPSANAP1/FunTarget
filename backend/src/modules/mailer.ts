@@ -20,7 +20,7 @@ export async function sendPasswordReset(to: string, token: string) {
   await transport.sendMail({
     from: config.MAIL_FROM,
     to,
-    subject: 'Reset your FUN TARGET password',
+    subject: 'Reset your FunGame password',
     text: `Open this link within 30 minutes to choose a new password:\n\n${link}\n\nIf you did not ask for this, you can ignore this email.`,
   });
 }
