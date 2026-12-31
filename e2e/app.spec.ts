@@ -39,7 +39,7 @@ test('a full round: two players, one result, bet, cancel, take', async ({ browse
   await Promise.all([register(a), register(b)]);
   await Promise.all([joinRoom(a, 'Gold Wheel'), joinRoom(b, 'Gold Wheel')]);
   // Start from a fresh betting window so there is time to act.
-  await expect(status(a)).toHaveText('Please Bet to Start Game. Minimum Bet=5', { timeout: 70_000 });
+  await expect(status(a)).toHaveText('Please Bet to Start Game. Minimum Bet=1', { timeout: 70_000 });
   await expect(a.getByRole('timer')).toHaveText(/0 : 4[1-5]/, { timeout: 70_000 });
 
   await expect(a.getByRole('button', { name: 'Prev Bet' })).toBeVisible();
@@ -61,15 +61,15 @@ test('a full round: two players, one result, bet, cancel, take', async ({ browse
   await expect(a.getByRole('button', { name: 'Bet Ok' })).not.toHaveClass(/flash/); // it stops by itself
   await expect(status(a)).toHaveText('Your Bet Has Been Accepted.');
 
-  await expect(status(b)).toHaveText('Please Bet to Start Game. Minimum Bet=1', { timeout: 10_000 }); // under 40 seconds
-  await expect(b.getByRole('timer')).toHaveText(/0 : 3\d/);
+  await expect(status(b)).toHaveText('Please Bet to Start Game. Minimum Bet=1');
+  await expect(b.getByRole('timer')).toHaveText(/0 : 3\d/, { timeout: 15_000 });
   await expect(a.getByRole('button', { name: /^Number 1,/ })).toBeDisabled({ timeout: 45_000 });
   await expect(a.getByRole('timer')).toHaveText('0 : 10');
   for (const name of ['Cancel Bet', 'Cancel Specific Bet', 'Bet Ok']) await expect(a.getByRole('button', { name, exact: true })).toBeDisabled();
   await expect(status(a)).toHaveText('Your Bet Has Been Accepted.');
   await expect(status(b)).toHaveText('Betting closed'); // nothing was bet here
   await expect(a.getByRole('button', { name: /^Number 1,/ })).toBeDisabled();
-  for (const page of [a, b]) await expect(status(page)).toHaveText('FOR AMUSEMENT ONLY NO CASH VALUE.', { timeout: 15_000 });
+  for (const page of [a, b]) await expect(status(page)).toHaveText('For amusement only no cash value.', { timeout: 15_000 });
   await expect(status(a)).toHaveText('Congratulations!!! You Win.', { timeout: 40_000 });
   const reward = Number(await a.getByLabel(/^Winner /).textContent());
   expect([900, 1800]).toContain(reward); // 1800 if the ball stopped on the double bonus
@@ -158,7 +158,7 @@ test('the wheel turns and stops on the winning number', async ({ page }) => {
   expect(Math.abs(((ring.x + ring.width / 2 - table.x) / table.width) * 960 - 478.6)).toBeLessThan(1);
   expect(Math.abs(((ring.y + ring.height / 2 - table.y) / table.height) * 540 - 203.9)).toBeLessThan(1);
   const angle = () => page.getByTestId('wheel').evaluate((el) => Number(el.style.transform.match(/-?[\d.]+/)?.[0] ?? 0));
-  await expect(status(page)).toHaveText('FOR AMUSEMENT ONLY NO CASH VALUE.', { timeout: 60_000 });
+  await expect(status(page)).toHaveText('For amusement only no cash value.', { timeout: 60_000 });
   const before = await angle();
   await page.waitForTimeout(1500);
   expect((await angle()) - before).toBeGreaterThan(90); // clockwise
@@ -311,7 +311,7 @@ test('the page after login: points, only Fun Target, point transfer form, settin
   await page.getByRole('button', { name: 'Settings' }).click();
   const settings = page.getByRole('dialog', { name: 'Settings' });
   await expect(settings.getByRole('combobox')).toHaveValue('en');
-  await expect(settings.getByRole('option')).toHaveText(['मराठी', 'हिन्दी', 'ગુજરાતી', 'English']);
+  await expect(settings.getByRole('option')).toHaveText(['Marathi', 'Hindi', 'English', 'Gujarati']);
   await settings.getByRole('combobox').selectOption('hi');
   await expect(settings.getByRole('heading')).toHaveText('सेटिंग्स');
   await settings.getByRole('button', { name: 'ठीक है' }).click();

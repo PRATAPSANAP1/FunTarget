@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 
-export const LANGUAGES = { mr: 'मराठी', hi: 'हिन्दी', gu: 'ગુજરાતી', en: 'English' } as const;
+export const LANGUAGES = { mr: 'Marathi', hi: 'Hindi', en: 'English', gu: 'Gujarati' } as const;
 export type Language = keyof typeof LANGUAGES;
 type Words = Record<Exclude<Language, 'en'>, string>;
 
@@ -11,7 +11,7 @@ export const WORDS: Record<string, Words> = {
   'Waiting for {0} players': { mr: '{0} खेळाडूंची वाट पाहत आहे', hi: '{0} खिलाड़ियों का इंतज़ार है', gu: '{0} ખેલાડીઓની રાહ જોવાય છે' },
   'Please Bet to Start Game. Minimum Bet={0}': { mr: 'खेळ सुरू करण्यासाठी बेट लावा. किमान बेट={0}', hi: 'खेल शुरू करने के लिए बेट लगाएं. न्यूनतम बेट={0}', gu: 'રમત શરૂ કરવા બેટ લગાવો. ન્યૂનતમ બેટ={0}' },
   'Betting closed': { mr: 'बेटिंग बंद झाली', hi: 'बेटिंग बंद हो गई', gu: 'બેટિંગ બંધ થઈ' },
-  'FOR AMUSEMENT ONLY NO CASH VALUE.': { mr: 'फक्त मनोरंजनासाठी. रोख मूल्य नाही.', hi: 'केवल मनोरंजन के लिए. कोई नकद मूल्य नहीं.', gu: 'ફક્ત મનોરંજન માટે. કોઈ રોકડ મૂલ્ય નથી.' },
+  'For amusement only no cash value.': { mr: 'फक्त मनोरंजनासाठी. रोख मूल्य नाही.', hi: 'केवल मनोरंजन के लिए. कोई नकद मूल्य नहीं.', gu: 'ફક્ત મનોરંજન માટે. કોઈ રોકડ મૂલ્ય નથી.' },
   Result: { mr: 'निकाल', hi: 'परिणाम', gu: 'પરિણામ' },
   'Next round starting': { mr: 'पुढचा राउंड सुरू होत आहे', hi: 'अगला राउंड शुरू हो रहा है', gu: 'આગળનો રાઉન્ડ શરૂ થાય છે' },
   'Your Bet Has Been Accepted.': { mr: 'तुमची बेट स्वीकारली आहे.', hi: 'आपकी बेट स्वीकार कर ली गई है.', gu: 'તમારી બેટ સ્વીકારાઈ ગઈ છે.' },
