@@ -43,33 +43,6 @@ export interface Spin {
   endsAt: number;
 }
 
-/** Largest share by which SpinClock runs fast or slow to catch up with the server. Too little to see. */
-const SLEW = 0.02;
-
-/**
- * Server time for drawing one spin. The store corrects its clock with every message, each delayed differently by the network,
- * and at full speed 50 ms is half a number: the wheel would jerk. This follows the screen's own frames and eases towards the correction.
- */
-export class SpinClock {
-  private offset = NaN;
-  private frame = 0;
-  private time = -Infinity;
-
-  /** `frame` is the frame's time and `target` is how far server time is now thought to be ahead of it, both in ms. Never goes back, except to correct more than a second. */
-  at(frame: number, target: number): number {
-    const error = target - this.offset;
-    if (!(Math.abs(error) <= 1000)) {
-      this.offset = target; // the first frame, or the device's clock was changed
-      this.time = -Infinity;
-    } else {
-      const most = Math.max(0, frame - this.frame) * SLEW;
-      this.offset += Math.min(most, Math.max(-most, error));
-    }
-    this.frame = frame;
-    return (this.time = Math.max(this.time, frame + this.offset));
-  }
-}
-
 /** Remembers where the wheel rests between rounds and follows the current spin. */
 export class WheelMotion {
   angle = 0;

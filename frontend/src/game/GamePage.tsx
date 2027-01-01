@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
+import { useShallow } from 'zustand/react/shallow';
 import betOkArt from '../assets/bet-ok.webp';
 import betOkLitArt from '../assets/bet-ok-lit.webp';
 import prevBetLitArt from '../assets/prev-bet-lit.webp';
+import stoneLitArt from '../assets/stone-lit.webp';
 import takeLitArt from '../assets/take-lit.webp';
 import greenArt from '../assets/numbers-green.webp';
 import bannerArt from '../assets/banner-lit.webp';
@@ -112,21 +114,19 @@ function useNotice() {
 
 /** Take moves the win from Winner to Score in equal steps, one on each coin heard in the sound. `left` is what has not moved yet, or null when nothing is moving. */
 function useTaking() {
-  const [taking, setTaking] = useState<{ roundId: string; amount: number; beat: number } | null>(null);
-  const beat = taking?.beat;
-  const startedAt = useRef(0);
+  const [taking, setTaking] = useState<{ roundId: string; amount: number; beat: number; startedAt?: number } | null>(null);
+  const { beat, startedAt } = taking ?? {};
   useEffect(() => {
-    if (beat === undefined) return;
+    if (beat === undefined || startedAt === undefined) return;
     const t = setTimeout(
       () => setTaking((now) => (now && now.beat + 1 < TAKE_BEATS.length ? { ...now, beat: now.beat + 1 } : null)),
-      startedAt.current + TAKE_BEATS[beat]! * 1000 - performance.now(),
+      startedAt + TAKE_BEATS[beat]! * 1000 - performance.now(),
     );
     return () => clearTimeout(t);
-  }, [beat]);
+  }, [beat, startedAt]);
   const take = (win: { roundId: string; amount: number }) => {
-    startedAt.current = performance.now();
-    takeSound();
     setTaking({ ...win, beat: 0 });
+    void takeSound().then(() => setTaking((now) => now && { ...now, startedAt: performance.now() }));
     void collect().then((paid) => paid || setTaking(null)); // not paid: show the win as it was
   };
   const left = taking && taking.amount - Math.floor((taking.amount * taking.beat) / TAKE_BEATS.length);
@@ -135,7 +135,8 @@ function useTaking() {
 
 function Table() {
   const t = useT();
-  const g = useGame();
+  // Not the whole store: the server corrects the clock every few moments, and drawing the table again for that made the wheel stutter.
+  const g = useGame(useShallow(({ clockOffset, players, playerCount, ...rest }) => rest));
   const { round, draft, bets, busy } = g;
   const navigate = useNavigate();
   const [picking, setPicking] = useState(false);
@@ -210,6 +211,7 @@ function Table() {
   );
   const holding = useRef<ReturnType<typeof setTimeout>>(undefined);
   const held = useRef(false); // chips went on while holding, so letting go must not add another
+  const heldKey = useRef('');
   const letGo = () => clearTimeout(holding.current);
   const hold = (n: number) => {
     letGo();
@@ -236,12 +238,20 @@ function Table() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
-      if (/^[0-9]$/.test(e.key)) tap(Number(e.key));
-      else if (e.key === 'Escape') setPicking(false);
+      if (/^[0-9]$/.test(e.key)) {
+        tap(Number(e.key));
+        hold(Number(e.key)); // more chips until the key is let go
+        heldKey.current = e.code;
+      } else if (e.key === 'Escape') setPicking(false);
     };
+    const onKeyUp = (e: KeyboardEvent) => e.code === heldKey.current && letGo();
     addEventListener('keydown', onKey);
-    return () => removeEventListener('keydown', onKey);
-  }, [tap]);
+    addEventListener('keyup', onKeyUp);
+    return () => {
+      removeEventListener('keydown', onKey);
+      removeEventListener('keyup', onKeyUp);
+    };
+  }, [tap]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The button says Prev Bet from the moment the wheel stops until a chip is picked or a bet is made, then Bet Ok.
   const ready = chosen || (!stopped && total > 0);
@@ -291,7 +301,7 @@ function Table() {
   return (
     <div className="table art" style={{ backgroundImage: `url(${tableArt})` }}>
       <PictureWheel key={g.room!.id} spin={spin} resting={(g.recent[0]?.winningNumber ?? 0) * 36} restingBall={pictureAngle(g.recent[0]?.picture ?? 4)} now={serverNow} />
-      {calling && <span className="stone at" style={at(473.2, 32.8, 10.4, 14.2)} data-testid="stone" aria-hidden />}
+      {calling && <img className="stone at" style={at(466, 28, 26, 28)} src={stoneLitArt} alt="" draggable={false} data-testid="stone" />}
 
       <img className="at banner" style={at(315, 350, 340, 90)} src={bannerArt} alt="" draggable={false} />
       <div aria-hidden>
@@ -404,7 +414,7 @@ function Table() {
 export default function GamePage() {
   const { roomId } = useParams();
   const code = (useLocation().state as { accessCode?: string } | null)?.accessCode;
-  const { room, fatal, connection } = useGame();
+  const { room, fatal, connection } = useGame(useShallow(({ room, fatal, connection }) => ({ room, fatal, connection })));
   const t = useT();
   const [attempt, setAttempt] = useState(0);
   useEffect(() => enterRoom(roomId!, code), [roomId, code, attempt]);

@@ -97,9 +97,13 @@ export const clickSound = () =>
   });
 
 /** The Take button: a chime, then the coins being counted. */
-export const takeSound = () => play(take.play);
-/** When each coin is heard in that recording, in seconds. */
-export const TAKE_BEATS = [0.661, 0.821, 0.979, 1.141, 1.3, 1.461, 1.62, 1.782, 1.94];
+export const takeSound = () => {
+  const started = context().resume().then(take.load).then(take.play).catch(() => {});
+  // Resolves when the sound starts, or soon after without it, so that a silent device still counts the win.
+  return Promise.race([started, new Promise<void>((done) => setTimeout(done, 400))]);
+};
+/** When each of the nine coins is heard in that recording (TakeCoin.m4a without its silent start), in seconds. The loud knock at 1.22 is a clock, not a coin. */
+export const TAKE_BEATS = [0.681, 0.84, 0.999, 1.159, 1.321, 1.479, 1.641, 1.799, 1.961];
 
 /** Where in the wheel's recording its rattle ends and the chime begins, in seconds. */
 const CHIME = 8.02;

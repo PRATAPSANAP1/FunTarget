@@ -33,6 +33,7 @@ test('a full round: two players, one result, bet, cancel, take', async ({ browse
     (window as any).played = [];
     AudioBufferSourceNode.prototype.start = function (...args) {
       (window as any).played.push(this.buffer!.duration);
+      if (Math.abs(this.buffer!.duration - 2.11) < 0.02) (window as any).playedAt = performance.now();
       return play.apply(this, args);
     };
   });
@@ -111,14 +112,18 @@ test('a full round: two players, one result, bet, cancel, take', async ({ browse
   await b.getByRole('button', { name: 'Cancel Bet', exact: true }).click();
   await a.reload();
   await expect(take).toHaveClass(/blink/, { timeout: 15_000 });
-  const takeSounds = () => a.evaluate(() => (window as any).played.filter((s: number) => Math.abs(s - 1.99) < 0.02).length);
+  const takeSounds = () => a.evaluate(() => (window as any).played.filter((s: number) => Math.abs(s - 2.11) < 0.02).length);
   expect(await takeSounds()).toBe(0);
   // Notes every score and winner shown from here on.
   await a.evaluate(() => {
     const shown: string[] = ((window as any).shown = []);
+    (window as any).times = [];
     const look = () => {
       const now = ['Score', 'Winner'].map((l) => Number(document.querySelector(`[aria-label^="${l} "]`)!.textContent)).join();
-      if (now !== shown.at(-1)) shown.push(now);
+      if (now !== shown.at(-1)) {
+        shown.push(now);
+        (window as any).times.push(performance.now() - (window as any).playedAt);
+      }
       requestAnimationFrame(look);
     };
     look();
@@ -131,6 +136,8 @@ test('a full round: two players, one result, bet, cancel, take', async ({ browse
   await expect.poll(() => score(a)).toBe(49_000 + reward);
   // The win moved from Winner to Score in nine equal steps, one for each coin in the sound.
   expect(await a.evaluate(() => (window as any).shown)).toEqual(Array.from({ length: 10 }, (_, i) => `${49_000 + (reward / 9) * i},${reward - (reward / 9) * i}`));
+  const late = await a.evaluate(() => (window as any).times.slice(1).map((t: number, i: number) => t - [681, 840, 999, 1159, 1321, 1479, 1641, 1799, 1961][i]!));
+  for (const ms of late) expect(Math.abs(ms)).toBeLessThan(80); // each step is on its coin
   await expect.poll(() => score(b)).toBe(50_000);
   await a.getByRole('button', { name: /^Number 1,/ }).click(); // taken: bets are open again
   await expect.poll(() => score(a)).toBe(49_000 + reward - 1);
@@ -169,11 +176,25 @@ test('the wheel turns and stops on the winning number', async ({ page }) => {
   const [ring, table] = [(await page.getByTestId('wheel').locator('..').boundingBox())!, (await page.locator('.table').boundingBox())!];
   expect(Math.abs(((ring.x + ring.width / 2 - table.x) / table.width) * 960 - 478.6)).toBeLessThan(1);
   expect(Math.abs(((ring.y + ring.height / 2 - table.y) / table.height) * 540 - 203.9)).toBeLessThan(1);
-  const angle = () => page.getByTestId('wheel').evaluate((el) => Number(el.style.transform.match(/-?[\d.]+/)?.[0] ?? 0));
+  const angle = () => page.getByTestId('wheel').evaluate((el) => {
+    const m = new DOMMatrix(getComputedStyle(el).transform);
+    return (Math.atan2(m.b, m.a) * 180) / Math.PI;
+  });
   await expect(status(page)).toHaveText('For amusement only no cash value.', { timeout: 60_000 });
-  const before = await angle();
   await page.waitForTimeout(1500);
-  expect((await angle()) - before).toBeGreaterThan(90); // clockwise
+  // About 33 degrees in 100 ms at full speed, clockwise.
+  const turnedBy = await page.getByTestId('wheel').evaluate(async (el) => {
+    const angle = () => {
+      const m = new DOMMatrix(getComputedStyle(el).transform);
+      return [(Math.atan2(m.b, m.a) * 180) / Math.PI, Number(document.timeline.currentTime)] as const;
+    };
+    const [from, start] = angle();
+    await new Promise((done) => setTimeout(done, 200));
+    const [to, end] = angle();
+    return ((((to - from) % 360) + 360) % 360) / (end - start);
+  });
+  expect(turnedBy).toBeGreaterThan(0.28);
+  expect(turnedBy).toBeLessThan(0.4);
   const ball = () => page.getByTestId('ball').getAttribute('data-angle').then(Number);
   const turned = await ball();
   await expect(page.locator('.stone, .knob, .right.blink')).toHaveCount(0); // nothing blinks while it turns
@@ -218,9 +239,9 @@ test('one clock runs from 59 to 0: it ticks, flashes from 14 to 10, and the whee
           const s = Number(document.querySelector('[role=timer]')!.textContent!.split(':')[1]);
           if (s !== last) out.push({ s, at: performance.now(), hurry: !!document.querySelector('[data-testid=hurry]'), moved: false, sounds: (window as any).sounds });
           // Skip the edges of a second, where the last frame of a spin may fall.
-          else if (performance.now() - out.at(-1)!.at > 150 && wheel.style.transform !== angle) out.at(-1)!.moved = true;
+          else if (performance.now() - out.at(-1)!.at > 150 && getComputedStyle(wheel).transform !== angle) out.at(-1)!.moved = true;
           last = s;
-          angle = wheel.style.transform;
+          angle = getComputedStyle(wheel).transform;
           if (out.length > 66) done(out);
           else requestAnimationFrame(look);
         };
@@ -388,14 +409,18 @@ test('holding a number adds chips until it is let go', async ({ page }) => {
   await page.getByRole('radio', { name: '1 coin chip', exact: true }).click();
   await expect(page.getByRole('timer')).toHaveText(/0 : (2[7-9]|[34]\d)/, { timeout: 70_000 });
   const total = async () => Number(await page.getByLabel(/^Total bet/).textContent());
-  await page.getByRole('button', { name: /^Number 3,/ }).click();
-  expect(await total()).toBe(1);
+  const three = page.getByRole('button', { name: /^Number 3,/ });
+  for (let n = 1; n <= 5; n++) {
+    await three.click();
+    await expect(page.locator('.table span.serif')).toHaveText(String(n)); // every press shows on the number
+  }
+  expect(await total()).toBe(5);
   const seven = page.getByRole('button', { name: /^Number 7,/ });
   await seven.hover();
   await page.mouse.down();
   await page.waitForTimeout(700);
   const early = await total();
-  expect(early).toBeGreaterThan(3);
+  expect(early).toBeGreaterThan(8);
   await page.waitForTimeout(700);
   expect(await total()).toBeGreaterThan(early + 3);
   // No light on the number while it is pressed, nor a ring around it when a key is used.
@@ -411,6 +436,16 @@ test('holding a number adds chips until it is let go', async ({ page }) => {
   expect(await total()).toBe(end + 1);
   await page.keyboard.press('7');
   expect(await total()).toBe(end + 2);
+  // A key held down adds chips until it is let go, like a finger.
+  await page.keyboard.down('9');
+  await page.waitForTimeout(1000);
+  const some = await total();
+  expect(some).toBeGreaterThan(end + 5);
+  await page.keyboard.up('9');
+  const all = await total();
+  await page.waitForTimeout(500);
+  expect(await total()).toBe(all);
+  await expect(page.getByRole('button', { name: /^Number 9,/ })).toHaveAccessibleName(new RegExp(` ${all - end - 2} on it`));
   expect(await look()).toEqual(['none', 'none']);
 });
 
