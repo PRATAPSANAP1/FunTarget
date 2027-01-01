@@ -58,7 +58,7 @@ test('a full round: two players, one result, bet, cancel, take', async ({ browse
   await expect.poll(() => score(a)).toBe(49_000);
   await a.getByRole('button', { name: 'Bet Ok' }).click();
   await expect(a.getByRole('button', { name: 'Bet Ok' })).toHaveClass(/flash/);
-  await expect(a.getByRole('button', { name: 'Bet Ok' })).not.toHaveClass(/flash/); // it stops by itself
+  await expect(a.getByRole('button', { name: 'Bet Ok' })).not.toHaveClass(/flash|blink/); // it stops by itself
   await expect(status(a)).toHaveText('Your Bet Has Been Accepted.');
 
   await expect(status(b)).toHaveText('Please Bet to Start Game. Minimum Bet=1');
@@ -105,7 +105,7 @@ test('a full round: two players, one result, bet, cancel, take', async ({ browse
   await expect(stone(b)).toBeVisible();
   await b.getByRole('button', { name: new RegExp(`^Number ${number},`) }).click();
   await expect(stone(b)).toHaveCount(0);
-  await expect(b.getByRole('button', { name: 'Bet Ok' })).not.toHaveClass(/blink/);
+  await expect(b.getByRole('button', { name: 'Bet Ok' })).toHaveClass(/blink/); // until it is pressed
   expect(await blinks(b)).toBe('no');
   await expect.poll(() => score(b)).toBe(49_999);
   await b.getByRole('button', { name: 'Cancel Bet', exact: true }).click();
@@ -113,12 +113,24 @@ test('a full round: two players, one result, bet, cancel, take', async ({ browse
   await expect(take).toHaveClass(/blink/, { timeout: 15_000 });
   const takeSounds = () => a.evaluate(() => (window as any).played.filter((s: number) => Math.abs(s - 1.99) < 0.02).length);
   expect(await takeSounds()).toBe(0);
+  // Notes every score and winner shown from here on.
+  await a.evaluate(() => {
+    const shown: string[] = ((window as any).shown = []);
+    const look = () => {
+      const now = ['Score', 'Winner'].map((l) => Number(document.querySelector(`[aria-label^="${l} "]`)!.textContent)).join();
+      if (now !== shown.at(-1)) shown.push(now);
+      requestAnimationFrame(look);
+    };
+    look();
+  });
   await take.click();
   await expect.poll(takeSounds).toBe(1); // the chime and the coins being counted
   await expect(take).not.toHaveClass(/blink/);
   await expect(a.getByRole('button', { name: 'Prev Bet' })).toHaveClass(/blink/);
   await expect(a.getByTestId(/^knob-/)).toHaveText(number);
   await expect.poll(() => score(a)).toBe(49_000 + reward);
+  // The win moved from Winner to Score in nine equal steps, one for each coin in the sound.
+  expect(await a.evaluate(() => (window as any).shown)).toEqual(Array.from({ length: 10 }, (_, i) => `${49_000 + (reward / 9) * i},${reward - (reward / 9) * i}`));
   await expect.poll(() => score(b)).toBe(50_000);
   await a.getByRole('button', { name: /^Number 1,/ }).click(); // taken: bets are open again
   await expect.poll(() => score(a)).toBe(49_000 + reward - 1);
@@ -252,14 +264,30 @@ test('the table fills the screen and goes full screen on the first click', async
   await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(false);
 });
 
+test('Enter looks the same under the pointer and while the login is checked', async ({ page }) => {
+  await page.route('**/api/**/login', () => {}); // never answered, so the button stays as it is after the click
+  await page.goto('/home');
+  await page.goto('/login');
+  const enter = page.getByRole('button', { name: 'Enter' });
+  await page.locator('.login input').first().fill('12345');
+  await page.locator('.login input').nth(1).fill('password 123');
+  await page.waitForTimeout(700); // the page fades in
+  const area = (await enter.boundingBox())!;
+  const look = () => page.screenshot({ clip: area });
+  const before = await look();
+  await enter.hover();
+  await page.waitForTimeout(300);
+  expect((await look()).equals(before)).toBe(true);
+  await enter.click();
+  await expect(enter).toBeDisabled();
+  await page.waitForTimeout(300);
+  expect((await look()).equals(before)).toBe(true);
+});
+
 test('CLOSE lights up, turns red and leaves the website', async ({ page, context }) => {
   await context.route('https://www.google.com/**', (r) => r.fulfill({ body: 'outside' }));
   await page.goto('/home');
   await page.goto('/login');
-  const enter = page.getByRole('button', { name: 'Enter' });
-  await expect(enter.locator('.light')).toHaveCSS('opacity', '0');
-  await enter.hover();
-  await expect(enter.locator('.light')).toHaveCSS('opacity', '1');
   const close = page.getByRole('button', { name: 'Close' });
   await expect(close.locator('.red')).toHaveCSS('opacity', '0');
   await close.hover();
@@ -362,13 +390,17 @@ test('holding a number adds chips until it is let go', async ({ page }) => {
   const total = async () => Number(await page.getByLabel(/^Total bet/).textContent());
   await page.getByRole('button', { name: /^Number 3,/ }).click();
   expect(await total()).toBe(1);
-  await page.getByRole('button', { name: /^Number 7,/ }).hover();
+  const seven = page.getByRole('button', { name: /^Number 7,/ });
+  await seven.hover();
   await page.mouse.down();
   await page.waitForTimeout(700);
   const early = await total();
   expect(early).toBeGreaterThan(3);
   await page.waitForTimeout(700);
   expect(await total()).toBeGreaterThan(early + 3);
+  // No light on the number while it is pressed, nor a ring around it when a key is used.
+  const look = () => seven.evaluate((el) => [getComputedStyle(el).backgroundImage, getComputedStyle(el).outlineStyle]);
+  expect(await look()).toEqual(['none', 'none']);
   await page.mouse.up();
   const end = await total();
   await expect(status(page)).toHaveText(/BETOK/);
@@ -377,6 +409,9 @@ test('holding a number adds chips until it is let go', async ({ page }) => {
   await expect(page.getByLabel(/^Score/)).toHaveText(`${50000 - end}.00`);
   await page.getByRole('button', { name: /^Number 7,/ }).click(); // a tap still adds one
   expect(await total()).toBe(end + 1);
+  await page.keyboard.press('7');
+  expect(await total()).toBe(end + 2);
+  expect(await look()).toEqual(['none', 'none']);
 });
 
 test('the app is called FunGame, and the logo shows only for a moment before the login', async ({ page, request }) => {

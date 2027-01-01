@@ -332,14 +332,19 @@ export const cancelBet = (number?: number) =>
     notify('info', `${r.refunded.toLocaleString('en')} coins returned.`);
   });
 
-export const collect = () =>
-  act(async () => {
+/** Takes the win. True if the server paid it. */
+export const collect = async () => {
+  let paid = false;
+  await act(async () => {
     if (!read().pendingReward) return;
     // The wallet update that comes with it clears the reward.
     const r = await emit<{ collected: number; balance: number }>('reward:collect');
     if (!r.collected) set({ pendingReward: null });
     setBalance(r.balance);
+    paid = r.collected > 0;
   });
+  return paid;
+};
 
 export async function exitRoom() {
   await emit('room:leave').catch(() => {});

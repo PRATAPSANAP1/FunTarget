@@ -5,47 +5,50 @@ import hubArt from '../assets/hub.webp';
 import blurArt from '../assets/wheel-blur.webp';
 import wheelArt from '../assets/wheel.webp';
 import { spinSound } from './sound';
-import { BALL_FACES, BALL_STEP, BallMotion, blurAt, prefersReducedMotion, WheelMotion, type Spin } from './spin';
+import { BALL_FACES, BALL_STEP, BallMotion, blurAt, prefersReducedMotion, SpinClock, WheelMotion, type Spin } from './spin';
 
 const BALL = 440; // pixels across, in the picture and on the canvas
+const COLUMNS = 600; // steps of longitude in one picture, a little finer than the canvas shows
 
 /** Draws the centre ball turned sideways by an angle. ball.webp holds its four pictures in a row, each as seen from the front; only the middle BALL_STEP degrees of each are used. */
 function ballPainter(canvas: HTMLCanvasElement, art: HTMLImageElement) {
   const source = document.createElement('canvas');
   source.width = BALL * 4;
   source.height = BALL;
-  const from = source.getContext('2d')!;
+  const from = source.getContext('2d', { willReadFrequently: true })!;
   from.drawImage(art, 0, 0);
   const pixels = new Uint32Array(from.getImageData(0, 0, BALL * 4, BALL).data.buffer);
   const ctx = canvas.getContext('2d')!;
   const frame = ctx.createImageData(BALL, BALL);
   const out = new Uint32Array(frame.data.buffer);
   const R = BALL / 2;
-  // For every pixel: half the width of its row on the ball, and its longitude in pictures from the left edge of the front one.
-  const half = new Float32Array(BALL * BALL);
-  const longitude = new Float32Array(BALL * BALL);
-  for (let y = 0, i = 0; y < BALL; y++) {
-    const row = Math.sqrt(R * R - (y + 0.5 - R) ** 2);
-    for (let x = 0; x < BALL; x++, i++) {
+  // The pictures unrolled: a row for each row of the ball, a column for each step of longitude. One more picture before and two after the cycle, as the edges show those.
+  // Done once, so that a frame only copies pixels. Working this out for every frame made the wheel stutter on slower devices.
+  const strip = Array.from({ length: BALL_FACES.length + 3 }, (_, i) => BALL_FACES[(i + BALL_FACES.length - 1) % BALL_FACES.length]! % 4); // ball.webp holds picture 4 first, then 1, 2 and 3
+  const width = strip.length * COLUMNS;
+  const unrolled = new Uint32Array(width * BALL);
+  // Where a column lies across its picture: -1 to 1 is the full width of the row.
+  const across = Float32Array.from({ length: COLUMNS }, (_, i) => Math.sin((((i + 0.5) / COLUMNS - 0.5) * BALL_STEP * Math.PI) / 180));
+  // The pixels on the ball, and where each one's colour is in `unrolled` at angle 0.
+  const to = new Uint32Array(BALL * BALL);
+  const start = new Uint32Array(BALL * BALL);
+  let count = 0;
+  for (let y = 0; y < BALL; y++) {
+    const half = Math.sqrt(R * R - (y + 0.5 - R) ** 2);
+    for (let c = 0; c < COLUMNS; c++) {
+      const from = y * BALL * 4 + Math.min(BALL - 1, Math.floor(R + half * across[c]!));
+      for (let k = 0; k < strip.length; k++) unrolled[y * width + k * COLUMNS + c] = pixels[from + strip[k]! * BALL]!;
+    }
+    for (let x = 0; x < BALL; x++) {
       const dx = x + 0.5 - R;
-      if (Math.abs(dx) >= row) continue;
-      half[i] = row;
-      longitude[i] = (Math.asin(dx / row) * 180) / Math.PI / BALL_STEP + 0.5;
+      if (Math.abs(dx) >= half) continue;
+      to[count] = y * BALL + x;
+      start[count++] = y * width + Math.floor(((Math.asin(dx / half) * 180) / Math.PI / BALL_STEP + 1.5) * COLUMNS);
     }
   }
-  // Where a longitude, 0 to 1 within its picture, lies across that picture: -1 to 1 is the full width of the row.
-  const across = Float32Array.from({ length: 2049 }, (_, i) => Math.sin(((i / 2048 - 0.5) * BALL_STEP * Math.PI) / 180));
-  const strip = BALL_FACES.map((picture) => picture % 4); // ball.webp holds picture 4 first, then 1, 2 and 3
   return (angle: number) => {
-    const turned = angle / BALL_STEP + strip.length; // a whole cycle more, as the left edge may show the picture before the first
-    for (let y = 0, i = 0; y < BALL; y++) {
-      for (let x = 0; x < BALL; x++, i++) {
-        if (!half[i]) continue;
-        const u = longitude[i]! + turned;
-        const face = Math.floor(u);
-        out[i] = pixels[y * BALL * 4 + strip[face % strip.length]! * BALL + Math.min(BALL - 1, Math.floor(R + half[i]! * across[Math.floor((u - face) * 2048)]!))]!;
-      }
-    }
+    const turned = Math.round((angle / BALL_STEP) * COLUMNS);
+    for (let i = 0; i < count; i++) out[to[i]!] = unrolled[start[i]! + turned]!;
     ctx.putImageData(frame, 0, 0);
   };
 }
@@ -99,8 +102,9 @@ export function PictureWheel({ spin, resting, restingBall, now }: { spin: Spin |
     const reduced = prefersReducedMotion();
     let frame = 0;
     let last: { time: number; angle: number } | null = null;
-    const draw = () => {
-      const time = now(); // read once, so the last frame is never drawn short of the end
+    const clock = new SpinClock();
+    const draw = (at: number) => {
+      const time = clock.at(at, now() - performance.now()); // read once, so the last frame is never drawn short of the end
       const angle = motion.current!.update(spin, time, reduced);
       rotor.current!.style.transform = `rotate(${-angle}deg)`;
       const speed = last && time > last.time ? (Math.abs(angle - last.angle) / (time - last.time)) * 1000 : 0;
@@ -109,7 +113,7 @@ export function PictureWheel({ spin, resting, restingBall, now }: { spin: Spin |
       paintBall(time);
       if (spin && time < spin.endsAt) frame = requestAnimationFrame(draw);
     };
-    draw();
+    draw(performance.now());
     const quiet = spin && now() < spin.endsAt ? spinSound(spin.endsAt, now) : undefined;
     return () => {
       cancelAnimationFrame(frame);

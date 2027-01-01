@@ -95,13 +95,11 @@ button:not(:disabled), a, select { cursor: pointer; }
 .response { display: flex; align-items: center; white-space: nowrap; font-size: max(calc(25.5 * var(--v)), 11px); color: #ffbe14; }
 .response[role='alert'] { color: #ff8a5c; }
 .login button { outline: none; }
-/* Under the pointer a yellow light shows around the letters of Enter and around the emblem over CLOSE, and CLOSE turns red. */
-.login img.light { position: absolute; left: calc(-15 * var(--v)); top: calc(-1500% / 70); width: calc(100% + 30 * var(--v)); height: calc(10000% / 70); opacity: 0; transition: opacity .2s; pointer-events: none; }
-.login .leave .light { top: calc(-1500% / 262); height: calc(29200% / 262); }
+/* Under the pointer a yellow light shows around the emblem over CLOSE, and CLOSE turns red. Enter always looks the same, also when clicked. */
+.login img.light { position: absolute; left: calc(-15 * var(--v)); top: calc(-1500% / 262); width: calc(100% + 30 * var(--v)); height: calc(29200% / 262); opacity: 0; transition: opacity .2s; pointer-events: none; }
 .leave .red { position: absolute; left: 14.55%; top: 82.44%; width: 72.73%; height: 16.03%; opacity: 0; transition: opacity .2s; }
-:is(.enter, .leave):is(:hover, :focus-visible, :active) :is(.light, .red) { opacity: 1; }
+.leave:is(:hover, :focus-visible, :active) :is(.light, .red) { opacity: 1; }
 .login button:active:not(:disabled) { transform: scale(.96); }
-.enter:disabled { background: #1a0800a0; }
 
 /* The page after login: one picture with the buttons drawn in it, on the same 1600x738 design. */
 .menu > .fill, .popup, .popup > form { position: absolute; inset: 0; }
@@ -170,13 +168,16 @@ button:not(:disabled), a, select { cursor: pointer; }
 .hit:hover:not(:disabled) { background: radial-gradient(closest-side, #fff4c833, #0000); }
 .hit:active:not(:disabled) { background: radial-gradient(closest-side, #fff4c866, #0000); }
 .hit:disabled { cursor: not-allowed; }
+/* The ten numbers show no light of their own when pointed at, pressed or chosen by key. */
+.hit.number:not(:disabled) { background: none; outline: none; }
 .hit.lit { animation: lit .6s ease-in-out infinite alternate; }
 @keyframes lit { to { box-shadow: inset 0 0 calc(10 * var(--p)) #ffe08a, 0 0 calc(14 * var(--p)) #ffd76a; } }
-/* The red part of a pictured button turns faint yellow, not its gold frame: Take after a win and Prev Bet after the wheel stops keep
-   blinking, Bet Ok flashes when pressed. --lit is that part of the button's own picture in yellow, so the letters stay as they are. */
+/* The red part of a pictured button turns yellow to orange, not its gold frame: Take after a win, Prev Bet after the wheel stops and
+   Bet Ok while a bet waits for it keep blinking; Bet Ok flashes when pressed. --lit is that part of the button's own picture in those colours, with its white letters. */
 .blink::before, .flash::before { content: ''; position: absolute; inset: 0; background: var(--lit) 0 0 / 100% 100% no-repeat; animation: blink .7s steps(1) infinite; pointer-events: none; }
 .hit:is(.blink, .flash):not(:disabled) { background: none; }
-.flash::before { animation: blink .3s steps(1) 3 both; }
+.flash::before { animation: flash .3s steps(1) 3 both; } /* a name of its own, or it would carry on from the blinking, already over */
+@keyframes flash { 0% { opacity: 1; } 50%, 100% { opacity: 0; } }
 @keyframes blink { 0% { opacity: 1; } 50%, 100% { opacity: 0; } }
 .coin::after { content: ''; position: absolute; inset: 22% 6%; border-radius: 50%; }
 .coin[aria-checked='true']::after { box-shadow: 0 0 0 calc(2 * var(--p)) #fff, 0 0 calc(10 * var(--p)) calc(3 * var(--p)) #ffe95c; }

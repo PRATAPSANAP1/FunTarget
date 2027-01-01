@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BALL_CYCLE, BALL_STEP, BallMotion, pictureAngle, spinProgress, wheelAngle, WheelMotion } from './spin';
+import { BALL_CYCLE, BALL_STEP, BallMotion, pictureAngle, SpinClock, spinProgress, wheelAngle, WheelMotion } from './spin';
 
 const mod = (a: number) => ((a % 360) + 360) % 360;
 
@@ -30,6 +30,20 @@ describe('wheel motion', () => {
     const d = (t: number) => (spinProgress(t + 1e-5) - spinProgress(t)) / 1e-5;
     expect(d(0.0599)).toBeCloseTo(d(0.0601), 1);
     expect(d(0.4999)).toBeCloseTo(d(0.5001), 1);
+  });
+  it('keeps an even speed while the server clock is corrected back and forth', () => {
+    const clock = new SpinClock();
+    let last = clock.at(0, 5000);
+    for (let i = 1; i < 480; i++) {
+      const time = clock.at((i * 1000) / 60, 5000 - (Math.floor(i / 60) % 2) * 90);
+      expect(Math.abs(time - last - 1000 / 60)).toBeLessThan(0.4);
+      last = time;
+    }
+  });
+  it('takes over a large clock correction at once', () => {
+    const clock = new SpinClock();
+    clock.at(0, 5000);
+    expect(clock.at(16, 1000)).toBe(1016);
   });
   it('turns the ball from any picture to the chosen one', () => {
     for (const from of [1, 2, 3, 4])

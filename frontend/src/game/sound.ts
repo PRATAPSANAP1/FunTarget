@@ -98,6 +98,8 @@ export const clickSound = () =>
 
 /** The Take button: a chime, then the coins being counted. */
 export const takeSound = () => play(take.play);
+/** When each coin is heard in that recording, in seconds. */
+export const TAKE_BEATS = [0.661, 0.821, 0.979, 1.141, 1.3, 1.461, 1.62, 1.782, 1.94];
 
 /** Where in the wheel's recording its rattle ends and the chime begins, in seconds. */
 const CHIME = 8.02;

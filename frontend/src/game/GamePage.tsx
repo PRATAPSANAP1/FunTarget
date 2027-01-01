@@ -11,7 +11,7 @@ import { coins } from '../lib/format';
 import type { Round, RoundStatus } from '../lib/types';
 import { Field, goLandscape, Stage, TablePicture } from '../ui/Stage';
 import { PictureWheel } from './PictureWheel';
-import { clickSound, increaseSound, moneySound, takeSound, tickSound, winSound } from './sound';
+import { clickSound, increaseSound, moneySound, TAKE_BEATS, takeSound, tickSound, winSound } from './sound';
 import { useT } from '../lib/i18n';
 import { pictureAngle, type Spin } from './spin';
 import { addChip, betOk, cancelBet, collect, confirmedByNumber, enterRoom, exitRoom, placeBet, repeatBet, serverNow, sum, TAKE_FIRST, useGame } from './store';
@@ -110,6 +110,29 @@ function useNotice() {
   return toast?.text;
 }
 
+/** Take moves the win from Winner to Score in equal steps, one on each coin heard in the sound. `left` is what has not moved yet, or null when nothing is moving. */
+function useTaking() {
+  const [taking, setTaking] = useState<{ roundId: string; amount: number; beat: number } | null>(null);
+  const beat = taking?.beat;
+  const startedAt = useRef(0);
+  useEffect(() => {
+    if (beat === undefined) return;
+    const t = setTimeout(
+      () => setTaking((now) => (now && now.beat + 1 < TAKE_BEATS.length ? { ...now, beat: now.beat + 1 } : null)),
+      startedAt.current + TAKE_BEATS[beat]! * 1000 - performance.now(),
+    );
+    return () => clearTimeout(t);
+  }, [beat]);
+  const take = (win: { roundId: string; amount: number }) => {
+    startedAt.current = performance.now();
+    takeSound();
+    setTaking({ ...win, beat: 0 });
+    void collect().then((paid) => paid || setTaking(null)); // not paid: show the win as it was
+  };
+  const left = taking && taking.amount - Math.floor((taking.amount * taking.beat) / TAKE_BEATS.length);
+  return { taking, left, take, finish: () => setTaking(null) };
+}
+
 function Table() {
   const t = useT();
   const g = useGame();
@@ -119,6 +142,8 @@ function Table() {
   const notice = useNotice();
   const [chosen, setChosen] = useState(false); // a chip was picked since the wheel last stopped
   const [flash, setFlash] = useState(false); // Bet Ok was just pressed
+  const [accepted, setAccepted] = useState(false); // Bet Ok was pressed since the last chip went down
+  const { taking, left: untaken, take, finish } = useTaking();
   const [repeating, setRepeating] = useState(false); // Prev Bet was pressed before betting opened
 
   const open = round?.status === 'BETTING_OPEN';
@@ -152,7 +177,12 @@ function Table() {
     setRepeating(false);
     repeatBet();
   }, [open, repeating]);
-  const reward = g.pendingReward?.amount ?? outcome?.reward ?? 0;
+  const reward = untaken ?? g.pendingReward?.amount ?? 0;
+  useEffect(() => {
+    if (!draftTotal) return;
+    setAccepted(false);
+    finish(); // a new bet needs the whole score on show
+  }, [draftTotal]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!open) setPicking(false);
@@ -254,7 +284,9 @@ function Table() {
     useGame.setState({ chip });
     setChosen(true);
   };
-  const score = g.balance - draftTotal;
+  // While a win is being counted in, the server may or may not have paid it yet; the score shows the part counted so far either way.
+  const unpaid = taking && g.pendingReward?.roundId === taking.roundId ? g.pendingReward.amount : 0;
+  const score = g.balance + unpaid - (untaken ?? 0) - draftTotal;
 
   return (
     <div className="table art" style={{ backgroundImage: `url(${tableArt})` }}>
@@ -298,20 +330,17 @@ function Table() {
       </div>
 
       <button
-        className={`hit at ${g.pendingReward ? 'blink' : ''}`}
+        className={`hit at ${g.pendingReward && !taking ? 'blink' : ''}`}
         style={{ ...at(0, 386, 108, 34), '--lit': `url(${takeLitArt})` } as CSSProperties}
         aria-label="Take"
-        disabled={!g.pendingReward || !online}
-        onClick={() => {
-          takeSound();
-          void collect();
-        }}
+        disabled={!g.pendingReward || !online || !!taking}
+        onClick={() => g.pendingReward && take(g.pendingReward)}
       />
       <button className="hit at" style={at(172, 396, 144, 34)} aria-label="Cancel Bet" disabled={!canCancel} onClick={() => void cancelBet()} />
       <button className={`hit at ${picking ? 'lit' : ''}`} style={at(645, 396, 146, 34)} aria-label="Cancel Specific Bet" aria-pressed={picking} disabled={!canCancel} onClick={() => setPicking(!picking)} />
       {ready && <img className="at pointer-events-none max-w-none" style={at(851, 391, 109, 27)} src={betOkArt} alt="" draggable={false} />}
       <button
-        className={`hit at right ${calling && !ready && !takeFirst ? 'blink' : flash ? 'flash' : ''}`}
+        className={`hit at right ${flash ? 'flash' : (ready ? open && online && total > 0 && !accepted : calling && !takeFirst) ? 'blink' : ''}`}
         style={{ ...at(854, 386, 106, 34), '--lit': `url(${ready ? betOkLitArt : prevBetLitArt})` } as CSSProperties}
         onAnimationEnd={() => setFlash(false)}
         aria-label={ready ? 'Bet Ok' : 'Prev Bet'}
@@ -320,6 +349,7 @@ function Table() {
           clickSound();
           if (ready) {
             setFlash(true);
+            setAccepted(true);
             void betOk();
           } else if (open) repeatBet();
           else setRepeating(true);
@@ -343,7 +373,7 @@ function Table() {
                 </span>
               )}
               <button
-                className="hit at"
+                className="hit number at"
                 style={at(padX(i) - 44, 440, 88, 68)}
                 disabled={!open || !online || (picking && !amount)}
                 onPointerDown={(e) => e.button === 0 && hold(n)}
