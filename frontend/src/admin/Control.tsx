@@ -10,7 +10,7 @@ interface ControlRoom {
   id: string;
   name: string;
   activePlayers: number;
-  round?: { id: string; roundNumber: number; status: RoundStatus; closesInMs: number | null; adminNumber: number | null; winningNumber: number | null; adminPicture: number | null; picture: number | null; bonusChance: number; multipliers: number[]; numbers: { number: number; players: number; coins: number }[] };
+  round?: { id: string; roundNumber: number; status: RoundStatus; closesInMs: number | null; adminNumber: number | null; numberClosesInMs: number | null; winningNumber: number | null; adminPicture: number | null; picture: number | null; bonusChance: number; multipliers: number[]; numbers: { number: number; players: number; coins: number }[] };
 }
 
 const STAGE: Record<RoundStatus, string> = {
@@ -37,12 +37,13 @@ export function Control() {
   };
   return (
     <div className="grid gap-4">
-      <p className="text-mute">Press a number and the wheel stops there. Press a picture and the centre ball stops there: Double Bonus pays twice as much. Choose nothing and it is random. A choice lasts for one round, and players see "chosen by admin" with the result.</p>
+      <p className="text-mute">Press a number and the wheel stops there. You can change the number while the wheel spins, until it starts to slow down. Press a picture and the centre ball stops there: Double Bonus pays twice as much. Choose nothing and it is random. A choice lasts for one round, and players see "chosen by admin" with the result.</p>
       {error && <Notice>{error}</Notice>}
       <Loaded state={state}>
         {(rooms) => (
           <>
             {rooms.map(({ round, ...room }) => {
+              const canChange = !!round?.numberClosesInMs; // the wheel turns, but is not slowing down yet
               const canChoose = !!round && ['WAITING', 'BETTING_OPEN', 'BETTING_LOCKED'].includes(round.status);
               return (
                 <section key={room.id} className="panel p-3 sm:p-5" aria-label={room.name}>
@@ -67,7 +68,7 @@ export function Control() {
                               key={n.number}
                               aria-pressed={on}
                               aria-label={`Stop on ${n.number}. ${n.players} players, ${coins(n.coins)} coins`}
-                              disabled={!canChoose}
+                              disabled={!canChoose && !canChange}
                               onClick={() => void choose(round.id, { number: n.number })}
                               className={`grid justify-items-center rounded-lg px-1 py-2.5 ring-1 sm:p-3 ${on ? 'bg-gold text-ink ring-gold' : 'bg-coal-2 ring-white/10 enabled:hover:ring-gold'}`}
                             >
@@ -83,12 +84,12 @@ export function Control() {
                         })}
                       </div>
                       <div className="mt-4 flex flex-wrap items-center gap-4">
-                        <button className="btn btn-dark" disabled={!canChoose || round.adminNumber === null} onClick={() => void choose(round.id, { number: null })}>
+                        <button className="btn btn-dark" disabled={(!canChoose && !canChange) || round.adminNumber === null} onClick={() => void choose(round.id, { number: null })}>
                           Random
                         </button>
                         <p role="status">
                           {round.winningNumber !== null
-                            ? `Number ${round.winningNumber}, ${round.adminNumber === null ? 'random' : 'chosen by admin'}.`
+                            ? `Number ${round.winningNumber}, ${round.adminNumber === null ? 'random' : 'chosen by admin'}.${canChange ? ` You can still change it for ${Math.ceil(round.numberClosesInMs! / 1000)} s.` : ''}`
                             : round.adminNumber === null
                               ? 'This round is random.'
                               : `The wheel will stop on ${round.adminNumber}.`}

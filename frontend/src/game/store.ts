@@ -2,6 +2,7 @@ import { io, type Socket } from 'socket.io-client';
 import { create } from 'zustand';
 import { ApiError, getToken, onToken } from '../lib/api';
 import { useSession } from '../lib/session';
+import { ServerClock } from './clock';
 import { IdleSpins } from './idle';
 import type { Bet, PlayerSummary, RecentResult, RoomState, Round } from '../lib/types';
 
@@ -64,6 +65,7 @@ export const useGame = create<GameStore>(() => initial);
 const { setState: set, getState: read } = useGame;
 
 let socket: Socket | null = null;
+const clock = new ServerClock();
 let toastId = 0;
 export const notify = (tone: Toast['tone'], text: string) => set({ toast: { id: ++toastId, tone, text } });
 
@@ -104,7 +106,7 @@ function applyState(s: RoomState) {
     wheelOrder: s.wheelOrder,
     pendingReward: s.pendingReward,
     bets: s.myBets,
-    clockOffset: s.serverTime - Date.now(),
+    clockOffset: clock.hear(s.serverTime, Date.now()),
     draft: same ? read().draft : {},
     chip: chips.includes(read().chip) ? read().chip : (chips[0] ?? 0),
   });
@@ -161,13 +163,13 @@ export function enterRoom(roomId: string, accessCode?: string) {
   s.on('room:state', applyState);
   s.on('room:players', (p: { count: number; players: PlayerSummary[] }) => set({ players: p.players, playerCount: p.count }));
   s.on('game:timer', (t: { roundId: string; status: string; serverTime: number }) => {
-    set({ clockOffset: t.serverTime - Date.now() });
+    set({ clockOffset: clock.hear(t.serverTime, Date.now()) });
     const r = read().round;
     if (r?.id !== t.roundId || r.status !== t.status) void resync();
   });
 
   const onRound = (event: string, extra?: (round: Round) => Partial<GameStore>) =>
-    s.on(event, (e: { round: Round; serverTime: number }) => set({ round: e.round, clockOffset: e.serverTime - Date.now(), ...extra?.(e.round) }));
+    s.on(event, (e: { round: Round; serverTime: number }) => set({ round: e.round, clockOffset: clock.hear(e.serverTime, Date.now()), ...extra?.(e.round) }));
   onRound('game:round-start', (round) => ({
     previous: sum(confirmedByNumber(read().bets)) ? confirmedByNumber(read().bets) : read().previous,
     bets: [],

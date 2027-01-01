@@ -26,6 +26,39 @@ describe('wheel motion', () => {
     expect(speed).toBeGreaterThan(290);
     expect(speed).toBeLessThan(380);
   });
+  it('glides to another number chosen during the spin, without a jump or turning back', () => {
+    for (const duration of [3000, 8000])
+      for (const share of [0.05, 0.3, 0.5, 0.56])
+        for (let to = 0; to < 360; to += 36) {
+          const wheel = new WheelMotion();
+          const spin = { key: 'a', finalAngle: 108, picture: 1, startsAt: 0, endsAt: duration };
+          wheel.update(spin, 0);
+          const changed = { ...spin, finalAngle: to };
+          const before = wheel.update(spin, duration * share);
+          wheel.retarget(changed, duration * share);
+          expect(wheel.update(changed, duration * share)).toBeCloseTo(before, 6);
+          let last = before;
+          for (let t = duration * share + 10; t <= duration; t += 10) {
+            const angle = wheel.update(changed, t);
+            expect(angle).toBeLessThanOrEqual(last + 1e-9);
+            expect(last - angle).toBeLessThan(6.5); // in 10 ms
+            last = angle;
+          }
+          expect(Math.round(mod(wheel.update(changed, duration))) % 360).toBe(to);
+        }
+  });
+  it('never turns back when the number is changed again and again', () => {
+    const wheel = new WheelMotion();
+    let spin = { key: 'a', finalAngle: 0, picture: 1, startsAt: 0, endsAt: 8000 };
+    let last = wheel.update(spin, 0);
+    for (let t = 10; t <= 8000; t += 10) {
+      if (t <= 4000 && t % 500 === 0) wheel.retarget((spin = { ...spin, finalAngle: (spin.finalAngle + 72) % 360 }), t);
+      const angle = wheel.update(spin, t);
+      expect(angle).toBeLessThanOrEqual(last + 1e-9);
+      last = angle;
+    }
+    expect(Math.round(mod(last)) % 360).toBe(spin.finalAngle);
+  });
   it('has no jump in speed between its parts', () => {
     const d = (t: number) => (spinProgress(t + 1e-5) - spinProgress(t)) / 1e-5;
     expect(d(0.0599)).toBeCloseTo(d(0.0601), 1);

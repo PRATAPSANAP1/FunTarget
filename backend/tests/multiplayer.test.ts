@@ -5,7 +5,7 @@ import { collectRewards } from '../src/game/bets.js';
 import { commit, decryptSeed, deriveResult } from '../src/game/fairness.js';
 import { prisma } from '../src/lib/db.js';
 import { startServer } from '../src/server.js';
-import { balanceOf, call, client, FAST, ledgerMismatches, makeRoom, once, player, resetData } from './helpers.js';
+import { admin, balanceOf, call, client, FAST, ledgerMismatches, makeRoom, once, player, resetData } from './helpers.js';
 
 let servers: Awaited<ReturnType<typeof startServer>>[] = [];
 let sockets: Socket[] = [];
@@ -58,6 +58,38 @@ describe('round over sockets', () => {
     expect((await next).round.result.chosenByAdmin).toBe(false);
     await call(s, 'reward:collect');
     expect(await balanceOf(a.id)).toBe(9_900 + 100 * round.multipliers[chosen]);
+    expect(await ledgerMismatches()).toEqual([]);
+  });
+
+  it('lets an administrator change the number while the wheel turns, until it slows down', async () => {
+    const room = await makeRoom({ ...FAST, spinMs: 3_000 });
+    const { port } = await boot();
+    const [a, boss] = [await player(), await admin()];
+    const s = open(port, a.token);
+    const started = once(s, 'game:round-start');
+    await call(s, 'room:join', { roomId: room.id });
+    const { round } = await started;
+    await bet(s, round.id, 7, 100);
+    const choose = (body: object) =>
+      fetch(`http://localhost:${port}/api/v1/admin/control/${round.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${boss.token}` }, body: JSON.stringify(body) }).then((r) => r.status);
+    const spin = once(s, 'game:spin');
+    expect(await choose({ number: 2 })).toBe(200);
+    expect((await spin).round.result).toMatchObject({ winningNumber: 2, chosenByAdmin: true });
+    expect(await prisma.gameResult.count({ where: { roundId: round.id } })).toBe(0); // not stored before the wheel stops
+
+    const [turned, result] = [once(s, 'game:spin'), once(s, 'game:result')];
+    expect(await choose({ picture: 3 })).toBe(409); // only the number
+    expect(await choose({ number: 7 })).toBe(200);
+    const { round: now } = await turned;
+    expect(now.result).toMatchObject({ winningNumber: 7, finalAngle: 7 * 36, chosenByAdmin: true });
+    expect(now.spinEndsAt).toBe((await spin).round.spinEndsAt); // the spin gets no longer
+    await new Promise((r) => setTimeout(r, now.spinEndsAt - 1_400 - Date.now()));
+    expect(await choose({ number: 5 })).toBe(409); // slowing down
+    expect(await result).toMatchObject({ winningNumber: 7, round: { result: { winningNumber: 7, chosenByAdmin: true } } });
+    await expect(prisma.gameResult.update({ where: { roundId: round.id }, data: { winningNumber: 5 } })).rejects.toThrow(/cannot be changed/);
+    expect(await prisma.auditLog.count({ where: { action: 'round.number_chosen', targetId: round.id } })).toBe(2);
+    await call(s, 'reward:collect');
+    expect(await balanceOf(a.id)).toBe(9_900 + 100 * round.multipliers[7]);
     expect(await ledgerMismatches()).toEqual([]);
   });
 

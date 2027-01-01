@@ -7,7 +7,7 @@ import { userChannel } from '../game/engine.js';
 import { countInRoom, countOnline } from '../game/presence.js';
 import { gameConfigSchema, roomConfigSchema } from '../game/rules.js';
 import { GAME_DEFAULTS_KEY, getGameDefaults, getStartingBalance, STARTING_BALANCE_KEY } from '../game/settings.js';
-import { publicRound } from '../game/state.js';
+import { numberClosesAt, publicRound } from '../game/state.js';
 import { changeBalance } from '../game/wallet.js';
 import { audit } from '../lib/audit.js';
 import { isUniqueViolation, prisma, transact } from '../lib/db.js';
@@ -277,9 +277,11 @@ export function adminRouter(io: Server) {
             status: round.status,
             closesInMs: round.status === 'BETTING_OPEN' ? Math.max(0, round.bettingClosesAt!.getTime() - now) : null,
             adminNumber: round.adminNumber,
-            winningNumber: round.result?.winningNumber ?? null,
+            winningNumber: publicRound(round).result?.winningNumber ?? null,
+            /** How long the number of the turning wheel can still be changed. */
+            numberClosesInMs: round.status === 'SPINNING' ? Math.max(0, numberClosesAt(round) - now) : null,
             adminPicture: round.adminPicture,
-            picture: round.result?.picture ?? null,
+            picture: publicRound(round).result?.picture ?? null,
             bonusChance: publicRound(round).bonusChance,
             multipliers: publicRound(round).multipliers,
             numbers: Array.from({ length: 10 }, (_, number) => {
@@ -301,9 +303,15 @@ export function adminRouter(io: Server) {
       .refine((b) => b.number !== undefined || b.picture !== undefined, 'Choose a number or a picture.')
       .parse(req.body);
     await transact(async (tx) => {
-      // Conditional on the status, like every round change, so a choice can never land after the spin starts.
-      const { count } = await tx.gameRound.updateMany({ where: { id, status: { in: ['WAITING', 'BETTING_OPEN', 'BETTING_LOCKED'] } }, data: { adminNumber: number, adminPicture: picture } });
-      if (!count) throw conflict('ROUND_STARTED', 'The wheel is already spinning. Choose for the next round.');
+      // Conditional on the status, like every round change, so a choice can never land too late.
+      const data = { adminNumber: number, adminPicture: picture };
+      let { count } = await tx.gameRound.updateMany({ where: { id, status: { in: ['WAITING', 'BETTING_OPEN', 'BETTING_LOCKED'] } }, data });
+      if (!count && picture === undefined) {
+        // The number alone can also be changed while the wheel turns at full speed.
+        const round = await tx.gameRound.findUnique({ where: { id } });
+        if (round && Date.now() < numberClosesAt(round)) ({ count } = await tx.gameRound.updateMany({ where: { id, status: 'SPINNING' }, data }));
+      }
+      if (!count) throw conflict('ROUND_STARTED', picture === undefined ? 'The wheel is already slowing down. Choose for the next round.' : 'The wheel is already spinning. Choose the picture for the next round.');
       await audit({ ...actor(req), action: number === undefined ? 'round.picture_chosen' : 'round.number_chosen', targetType: 'round', targetId: id, details: { number, picture } }, tx);
     });
     res.json({ data: { id, adminNumber: number, adminPicture: picture } });

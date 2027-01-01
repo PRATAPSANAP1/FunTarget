@@ -48,16 +48,37 @@ export class WheelMotion {
   angle = 0;
   private from = 0;
   private key = '';
+  /** Where the spin was going when it started, and where it goes now. */
+  private first = 0;
+  private final = 0;
+  /** What was added to the way since, each from its own moment on. */
+  private changes: { at: number; by: number }[] = [];
+
+  /** Call before drawing a spin that may have a new final angle: from `now` on the wheel glides over to it. */
+  retarget(spin: Spin, now: number) {
+    if (spin.key !== this.key || spin.finalAngle === this.final) return;
+    const ahead = (((this.final - spin.finalAngle) % 360) + 360) % 360;
+    // A little less far, once, or else farther. Much less would stop the wheel and turn it back.
+    const less = ahead > 270 && !this.changes.some((c) => c.by > 0);
+    this.changes.push({ at: now, by: less ? 360 - ahead : -ahead });
+    this.final = spin.finalAngle;
+  }
 
   update(spin: Spin | null, now: number, reducedMotion = false): number {
     if (!spin) return this.angle;
     if (spin.key !== this.key) {
       this.key = spin.key;
       this.from = this.angle % 360;
+      this.first = this.final = spin.finalAngle;
+      this.changes = [];
     }
     const duration = spin.endsAt - spin.startsAt;
     const turns = reducedMotion ? 0 : Math.max(2, Math.round(duration / 1600)); // about 330 degrees a second at full speed, as in the video
-    return (this.angle = wheelAngle(this.from, spin.finalAngle, turns, (now - spin.startsAt) / duration));
+    const added = this.changes.reduce((sum, { at, by }) => {
+      const x = Math.min(1, Math.max(0, (now - at) / (spin.endsAt - at)));
+      return sum + by * x * x * (3 - 2 * x);
+    }, 0);
+    return (this.angle = wheelAngle(this.from, this.first, turns, (now - spin.startsAt) / duration) + added);
   }
 }
 

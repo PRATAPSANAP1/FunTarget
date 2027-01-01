@@ -180,6 +180,7 @@ test('the wheel turns and stops on the winning number', async ({ page }) => {
     const m = new DOMMatrix(getComputedStyle(el).transform);
     return (Math.atan2(m.b, m.a) * 180) / Math.PI;
   });
+  await expect(status(page)).not.toHaveText('For amusement only no cash value.', { timeout: 15_000 }); // a spin seen from its start
   await expect(status(page)).toHaveText('For amusement only no cash value.', { timeout: 60_000 });
   await page.waitForTimeout(1500);
   // About 33 degrees in 100 ms at full speed, clockwise.
@@ -251,7 +252,7 @@ test('one clock runs from 59 to 0: it ticks, flashes from 14 to 10, and the whee
   const full = log.slice(1, -1); // the first and last were seen only in part
   for (let i = 1; i < full.length; i++) {
     expect(full[i]!.s).toBe((full[i - 1]!.s + 59) % 60);
-    expect(Math.abs(full[i]!.at - full[i - 1]!.at - 1000)).toBeLessThan(400);
+    expect(Math.abs(full[i]!.at - full[i - 1]!.at - 1000), `second ${full[i]!.s}, number ${i} seen`).toBeLessThan(400);
     expect(full[i]!.sounds).toBeGreaterThan(full[i - 1]!.sounds);
   }
   const spins = await page.evaluate(() => (window as any).spins as { seconds: number; peak: number }[]);
@@ -656,7 +657,7 @@ test('an administrator can manage players and rooms', async ({ browser }) => {
   await playerPage.getByRole('button', { name: 'Join room' }).last().click();
   await expect(playerPage.getByLabel(/^Score /)).toHaveText('50000.00');
 
-  // The player bets on 7, the admin sees it and stops the wheel there, on the double bonus picture.
+  // The player bets on 7, the admin sees it, chooses 4, and changes that to 7 while the wheel turns. The picture is the double bonus.
   await page.goto('/admin/control');
   await expect(page.getByRole('region', { name: 'Gold Wheel' })).toBeVisible();
   await expect(page.getByRole('region', { name: /First Spin|High Tower/ })).toHaveCount(0);
@@ -665,11 +666,19 @@ test('an administrator can manage players and rooms', async ({ browser }) => {
   await playerPage.getByRole('button', { name: /^Number 7,/ }).click();
   const control = page.getByRole('region', { name: room });
   await expect(control.getByRole('button', { name: /^Stop on 7\. [1-9]/ })).toBeVisible({ timeout: 10_000 });
-  await control.getByRole('button', { name: /^Stop on 7/ }).click();
-  await expect(control.getByRole('status')).toHaveText('The wheel will stop on 7.');
+  await control.getByRole('button', { name: /^Stop on 4/ }).click();
+  await expect(control.getByRole('status')).toHaveText('The wheel will stop on 4.');
   await control.getByRole('button', { name: 'Show Double Bonus' }).click();
   await expect(control.getByText('The ball will stop on Double Bonus.')).toBeVisible();
+  await expect(control.getByRole('status')).toHaveText(/^Number 4, chosen by admin\. You can still change it for \d s\.$/, { timeout: 70_000 });
+  await control.getByRole('button', { name: /^Stop on 7/ }).click();
+  await expect(control.getByRole('status')).toHaveText(/^Number 7, chosen by admin\./);
+  await expect(control.getByRole('button', { name: /^Stop on 5/ })).toBeDisabled({ timeout: 6_000 }); // the wheel is slowing down
   await expect(status(playerPage)).toHaveText('Congratulations!!! You Win. Chosen by admin.', { timeout: 70_000 });
+  expect(await playerPage.getByTestId('wheel').evaluate((el) => {
+    const m = new DOMMatrix(getComputedStyle(el).transform);
+    return (Math.round((-Math.atan2(m.b, m.a) * 180) / Math.PI) + 360) % 360;
+  })).toBe(7 * 36); // the wheel went there too
   await playerPage.getByRole('button', { name: 'Take' }).click();
   await expect.poll(() => score(playerPage)).toBe(50_017); // 18 for the coin
 

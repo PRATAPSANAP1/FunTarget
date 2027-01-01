@@ -5,16 +5,18 @@ import { systemLog } from '../lib/audit.js';
 import { isUniqueViolation, prisma, transact } from '../lib/db.js';
 import { logger } from '../lib/logger.js';
 import { redis } from '../lib/redis.js';
-import { commit, createSeed, decryptSeed, derivePicture, deriveResult, encryptSeed } from './fairness.js';
+import { commit, createSeed, decryptSeed, encryptSeed } from './fairness.js';
 import { onlineInRoom, SEAT_TTL_MS, seatedInRoom } from './presence.js';
-import { bonusChance, finalAngleFor, payoutFor, type GameConfig } from './rules.js';
+import { payoutFor, type GameConfig } from './rules.js';
 import { settleRound } from './settlement.js';
 import { resolveRoomConfig } from './settings.js';
-import { publicRound, type RoundWithResult } from './state.js';
+import { comingResult, numberClosesAt, publicRound, type RoundWithResult } from './state.js';
 
 const LOCK_TTL_MS = 5_000;
 const FOLLOWER_POLL_MS = 1_000;
 const WAITING_POLL_MS = 500;
+/** How soon the players' wheels hear of a number an administrator changed during the spin. */
+const CHOICE_POLL_MS = 250;
 
 // Extend/release only when we still own the lock.
 const RENEW = `if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('pexpire', KEYS[1], ARGV[2]) else return 0 end`;
@@ -119,6 +121,7 @@ class RoomRunner {
         break;
       case 'SPINNING':
         if (now >= round.spinEndsAt!.getTime()) return this.declare(round);
+        if (now < numberClosesAt(round) + 2 * CHOICE_POLL_MS) return this.followChoice(round);
         break;
       case 'RESULT_DECLARED':
         if (now >= round.completesAt!.getTime()) return this.complete(round);
@@ -216,32 +219,33 @@ class RoomRunner {
   }
 
   private async spin(round: RoundWithResult): Promise<number> {
-    this.round = await transact(async (tx) => {
-      const moved = await this.advance(round, { status: 'SPINNING', spinEndsAt: after(round.spinStartsAt, cfgOf(round).spinMs), spinStartsAt: after(round.spinStartsAt, 0) }, tx);
-      if (!moved) return null;
-      // Read from the row just updated: an administrator's choice either committed before this or was refused.
-      const chosenByAdmin = moved.adminNumber !== null;
-      const seed = decryptSeed(round.encryptedSeed, round.id);
-      const winningNumber = moved.adminNumber ?? deriveResult(seed, round.id);
-      const picture = moved.adminPicture ?? derivePicture(seed, round.id, bonusChance(cfgOf(round)));
-      const result = await tx.gameResult.create({
-        data: { roundId: round.id, winningNumber, finalAngle: finalAngleFor(winningNumber), chosenByAdmin, picture, pictureByAdmin: moved.adminPicture !== null },
-      });
-      return { ...moved, result };
-    });
+    this.round = await this.advance(round, { status: 'SPINNING', spinEndsAt: after(round.spinStartsAt, cfgOf(round).spinMs), spinStartsAt: after(round.spinStartsAt, 0) });
     if (this.round) this.emit('game:spin', this.round);
     return 0;
   }
 
+  /** While the wheel turns at full speed: if an administrator changed the number, tells the players' wheels where to stop now. */
+  private async followChoice(round: RoundWithResult): Promise<number> {
+    const { adminNumber } = await prisma.gameRound.findUniqueOrThrow({ where: { id: round.id }, select: { adminNumber: true } });
+    if (adminNumber !== round.adminNumber) {
+      this.round = { ...round, adminNumber };
+      this.emit('game:spin', this.round);
+    }
+    return Math.min(CHOICE_POLL_MS, this.emitTimer(this.round!));
+  }
+
   private async declare(round: RoundWithResult): Promise<number> {
-    const { winningNumber, picture } = round.result!;
     const settled = await transact(async (tx) => {
       const next = await this.advance(round, { status: 'RESULT_DECLARED', completesAt: after(round.spinEndsAt, cfgOf(round).resultMs) }, tx);
-      return next && { next, ...(await settleRound(tx, round.id, winningNumber, payoutFor(cfgOf(round).multipliers, picture))) };
+      if (!next) return null;
+      // Read from the row just updated, so an administrator's choice is either in it or was refused. From here on the database lets nobody change it.
+      const result = next.result ?? (await tx.gameResult.create({ data: { roundId: round.id, ...comingResult(next) } }));
+      return { next: { ...next, result }, ...(await settleRound(tx, round.id, result.winningNumber, payoutFor(cfgOf(round).multipliers, result.picture))) };
     });
     this.round = settled?.next ?? null;
     if (!settled) return 0;
 
+    const { winningNumber } = settled.next.result;
     this.emit('game:result', settled.next, { winningNumber });
     for (const o of settled.outcomes) {
       this.io.to(userChannel(o.userId)).emit('player:notification', {

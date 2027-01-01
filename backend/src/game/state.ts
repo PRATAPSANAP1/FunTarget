@@ -2,15 +2,33 @@ import type { GameResult, GameRound } from '@prisma/client';
 import { prisma } from '../lib/db.js';
 import { notFound } from '../lib/errors.js';
 import { roundBets } from './bets.js';
-import { bonusChance, numberLimit, WHEEL_ORDER, type GameConfig } from './rules.js';
+import { decryptSeed, derivePicture, deriveResult } from './fairness.js';
+import { bonusChance, finalAngleFor, numberLimit, WHEEL_ORDER, type GameConfig } from './rules.js';
 
 const ms = (d: Date | null) => d?.getTime() ?? null;
 
 export type RoundWithResult = GameRound & { result: GameResult | null };
 
+/** Where the wheel stops as things stand: the administrator's choice, or else the seed's. It is stored, for good, when the wheel stops. */
+export function comingResult(round: GameRound) {
+  const seed = decryptSeed(round.encryptedSeed, round.id);
+  const winningNumber = round.adminNumber ?? deriveResult(seed, round.id);
+  return {
+    winningNumber,
+    finalAngle: finalAngleFor(winningNumber),
+    chosenByAdmin: round.adminNumber !== null,
+    picture: round.adminPicture ?? derivePicture(seed, round.id, bonusChance(round.config as unknown as GameConfig)),
+    pictureByAdmin: round.adminPicture !== null,
+  };
+}
+
+/** An administrator may change the number of a turning wheel until this moment, in ms. Then it starts to slow down, and there is no time left to reach another number without a jerk. */
+export const numberClosesAt = (round: GameRound) => (round.spinEndsAt?.getTime() ?? 0) - (round.config as unknown as GameConfig).spinMs / 2;
+
 /** Everything about a round that any player may see at this moment. */
 export function publicRound(round: RoundWithResult) {
   const cfg = round.config as unknown as GameConfig;
+  const result = round.result ?? (round.status === 'SPINNING' ? comingResult(round) : null);
   return {
     id: round.id,
     roomId: round.roomId,
@@ -30,8 +48,8 @@ export function publicRound(round: RoundWithResult) {
     spinStartsAt: ms(round.spinStartsAt),
     spinEndsAt: ms(round.spinEndsAt),
     completesAt: ms(round.completesAt),
-    // The result row does not exist until betting has closed.
-    result: round.result ? { winningNumber: round.result.winningNumber, finalAngle: round.result.finalAngle, chosenByAdmin: round.result.chosenByAdmin, picture: round.result.picture, pictureByAdmin: round.result.pictureByAdmin } : null,
+    // Nothing is told before betting has closed and the wheel turns.
+    result: result && { winningNumber: result.winningNumber, finalAngle: result.finalAngle, chosenByAdmin: result.chosenByAdmin, picture: result.picture, pictureByAdmin: result.pictureByAdmin },
     revealedSeed: round.result?.revealedSeed ?? null,
   };
 }

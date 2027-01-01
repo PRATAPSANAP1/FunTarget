@@ -20,8 +20,8 @@ stateDiagram-v2
   [*] --> WAITING: commitment published
   WAITING --> BETTING_OPEN: enough players online
   BETTING_OPEN --> BETTING_LOCKED: deadline. Unconfirmed bets dropped
-  BETTING_LOCKED --> SPINNING: result stored
-  SPINNING --> RESULT_DECLARED: bets settled in the same transaction
+  BETTING_LOCKED --> SPINNING: players' wheels told where to stop
+  SPINNING --> RESULT_DECLARED: result stored and bets settled in one transaction
   RESULT_DECLARED --> COMPLETED: seed revealed
   COMPLETED --> [*]: next round created
 ```
@@ -43,7 +43,7 @@ A round waits while its room is empty. All durations come from the round's own f
 
 ## Fairness
 
-An administrator with `rounds.control` can see the bets on each number and set `game_rounds.admin_number` until the spin starts. That number then replaces the random one for that round. The result is stored with `chosen_by_admin`, the table and `/fairness` say so, and the choice is in the audit log. Everything below describes rounds without such a choice.
+An administrator with `rounds.control` can see the bets on each number and set `game_rounds.admin_number` until the wheel starts to slow down, halfway through the spin (`admin_picture` until the spin starts). If it changes while the wheel turns, `game:spin` is sent again and every wheel glides over to the new number. The result is stored when the wheel stops, and the database refuses any change after that. That number then replaces the random one for that round. The result is stored with `chosen_by_admin`, the table and `/fairness` say so, and the choice is in the audit log. Everything below describes rounds without such a choice.
 
 `seed` is 32 random bytes from the operating system. `SHA256(seed:roundId)` is public before betting opens. The number comes from `HMAC_SHA256(seed, roundId:n)` with rejection sampling, so it is uniform. Player input is not used. Until the round completes the seed is stored encrypted (AES-256-GCM, key in the environment). `/fairness/:roundId` repeats the calculation in the browser.
 

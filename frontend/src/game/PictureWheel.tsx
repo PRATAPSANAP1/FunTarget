@@ -136,6 +136,7 @@ export function PictureWheel({ spin, resting, restingBall, now }: { spin: Spin |
   const oval = useRef<HTMLDivElement>(null);
   const motion = useRef<WheelMotion>(null);
   const latest = useRef(spin);
+  const clock = useRef({ key: '', ahead: 0 }); // of this spin: how far server time is ahead of the page's
   const ballMotion = useRef<BallMotion>(null);
   ballMotion.current ??= new BallMotion(restingBall);
   if (!motion.current) {
@@ -176,7 +177,11 @@ export function PictureWheel({ spin, resting, restingBall, now }: { spin: Spin |
     const reduced = prefersReducedMotion();
     const wheel = motion.current!;
     const duration = spin ? spin.endsAt - spin.startsAt : 0;
-    const left = spin ? spin.endsAt - now() : 0;
+    // Set once for a spin. The store corrects its clock with every message, and following that would jerk the wheel.
+    if (spin && spin.key !== clock.current.key) clock.current = { key: spin.key, ahead: now() - performance.now() };
+    const time = performance.now() + clock.current.ahead;
+    const left = spin ? spin.endsAt - time : 0;
+    if (spin) wheel.retarget(spin, time); // an administrator changed the number
     // The ring's whole turn is handed to the browser at once, which draws it apart from the page's own work: nothing the page does can make it stutter.
     const angles = spin ? Array.from({ length: STEPS + 1 }, (_, i) => wheel.update(spin, spin.startsAt + (duration * i) / STEPS, reduced)) : [];
     rotor.current!.style.transform = `rotate(${-wheel.angle}deg)`; // where it rests, once the turn is over
@@ -185,7 +190,6 @@ export function PictureWheel({ spin, resting, restingBall, now }: { spin: Spin |
     const turn = rotor.current!.animate(angles.map((a) => ({ transform: `rotate(${-a}deg)` })), timing);
     const blurs = angles.map((a, i) => blurAt((Math.abs(a - (angles[i - 1] ?? a)) * STEPS * 1000) / duration));
     const fade = blurs.some(Boolean) ? blur.current!.animate(blurs.map((opacity) => ({ opacity })), timing) : undefined;
-    // Set once. The store corrects its clock with every message, and following that would jerk the wheel.
     turn.currentTime = duration - left;
     if (fade) fade.currentTime = duration - left;
     let frame = 0;
@@ -195,14 +199,15 @@ export function PictureWheel({ spin, resting, restingBall, now }: { spin: Spin |
       if (time < duration) frame = requestAnimationFrame(draw);
     };
     draw();
-    const quiet = spinSound(spin.endsAt, now);
     return () => {
       cancelAnimationFrame(frame);
       turn.cancel();
       fade?.cancel();
-      quiet();
     };
   }, [spin, now, paintBall]);
+  // On its own, so that a changed number does not start the sound again.
+  const endsAt = spin?.endsAt;
+  useEffect(() => (endsAt !== undefined && now() < endsAt ? spinSound(endsAt, now) : undefined), [endsAt, now]);
   return (
     <>
       <div className="at wheel" style={{ '--x': 285.3, '--y': 57.7, '--w': 386.7, '--h': 292.4 } as React.CSSProperties} aria-hidden>
