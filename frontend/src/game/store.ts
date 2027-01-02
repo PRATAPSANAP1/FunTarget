@@ -162,10 +162,12 @@ export function enterRoom(roomId: string, accessCode?: string) {
 
   s.on('room:state', applyState);
   s.on('room:players', (p: { count: number; players: PlayerSummary[] }) => set({ players: p.players, playerCount: p.count }));
-  s.on('game:timer', (t: { roundId: string; status: string; serverTime: number }) => {
+  s.on('game:timer', (t: { roundId: string; status: string; endsAt: number | null; serverTime: number }) => {
     set({ clockOffset: clock.hear(t.serverTime, Date.now()) });
     const r = read().round;
     if (r?.id !== t.roundId || r.status !== t.status) void resync();
+    // An administrator started the game: the countdown begins again, and the bets stay.
+    else if (r.status === 'BETTING_OPEN' && r.bettingClosesAt !== t.endsAt) set({ round: { ...r, bettingClosesAt: t.endsAt } });
   });
 
   const onRound = (event: string, extra?: (round: Round) => Partial<GameStore>) =>

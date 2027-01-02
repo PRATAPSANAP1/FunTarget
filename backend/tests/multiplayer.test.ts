@@ -93,6 +93,51 @@ describe('round over sockets', () => {
     expect(await ledgerMismatches()).toEqual([]);
   });
 
+  it('starts the countdown again when an administrator starts the game, once per round, and keeps the bets', async () => {
+    const config = { ...FAST, bettingMs: 3_000, spinMs: 1_500, resultMs: 1_500 };
+    const room = await makeRoom(config);
+    const { port } = await boot();
+    const [a, boss] = [await player(), await admin()];
+    const start = (id: string, token = boss.token) =>
+      fetch(`http://localhost:${port}/api/v1/admin/control/${id}/start`, { method: 'POST', headers: { Authorization: `Bearer ${token}` } }).then((r) => r.status);
+    const s = open(port, a.token);
+    const started = once(s, 'game:round-start');
+    await call(s, 'room:join', { roomId: room.id });
+    const { round } = await started;
+    await bet(s, round.id, 7, 100);
+    expect(await start(round.id, a.token)).toBe(403);
+
+    const moved = once(s, 'game:timer', (t: any) => t.roundId === round.id && t.endsAt > round.bettingClosesAt);
+    const closed = once(s, 'game:betting-closed');
+    const next = once(s, 'game:round-start', (e: any) => e.round.id !== round.id);
+    const pressed = Date.now();
+    expect((await Promise.all([start(round.id), start(round.id)])).sort()).toEqual([200, 409]);
+    const { endsAt } = await moved;
+    expect(Math.abs(endsAt - (pressed + 3_000 + 1_500 + 1_500 - 1_000))).toBeLessThan(500);
+    const late = await closed;
+    expect(late.serverTime).toBeGreaterThanOrEqual(endsAt);
+    expect(late.round.spinStartsAt).toBe(endsAt + config.lockMs!);
+    expect(await start(round.id)).toBe(409); // betting has closed
+    expect(await prisma.bet.count({ where: { roundId: round.id, status: 'CONFIRMED' } })).toBe(1);
+    const { round: following } = await next; // by itself, with the usual length
+    expect(following.bettingClosesAt - following.bettingOpensAt).toBeLessThan(3_500);
+    expect(await ledgerMismatches()).toEqual([]);
+  }, 30_000);
+
+  it('opens betting in a room that waits for players when an administrator starts the game', async () => {
+    const room = await makeRoom({ ...FAST, minPlayers: 2 });
+    const { port } = await boot();
+    const [a, boss] = [await player(), await admin()];
+    const s = open(port, a.token);
+    await call(s, 'room:join', { roomId: room.id });
+    const { roundId } = await once(s, 'game:timer', (t: any) => t.status === 'WAITING');
+    const started = once(s, 'game:round-start');
+    const reply = await fetch(`http://localhost:${port}/api/v1/admin/control/${roundId}/start`, { method: 'POST', headers: { Authorization: `Bearer ${boss.token}` } });
+    expect(reply.status).toBe(200);
+    expect((await started).round).toMatchObject({ id: roundId, status: 'BETTING_OPEN' });
+    await once(s, 'game:result');
+  });
+
   it('pays double when an administrator chose the double bonus picture', async () => {
     const room = await makeRoom();
     const { port } = await boot();

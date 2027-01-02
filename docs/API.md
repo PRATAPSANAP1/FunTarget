@@ -33,6 +33,7 @@ Each route needs a role permission.
 |---|---|
 | GET `/admin/dashboard`, `/admin/rooms`, `/admin/games`, `/admin/settings` | `dashboard.read` |
 | GET `/admin/users`, `/admin/users/:id`, `/admin/users/:id/transactions`, `/admin/transactions` | `users.read` |
+| POST `/admin/control/:roundId/start`: betting opens, or its countdown starts again with the bets kept, and the table's clock goes to 59. Once per round, only while waiting or betting; otherwise 409 `CANNOT_START`. Rounds also start without it | `rounds.control` |
 | GET `/admin/control` (players and coins on each number), PATCH `/admin/control/:roundId` with `number` 0-9 and/or `picture` 1-4 (3 is the double bonus), or null for random. The number can be changed until halfway through the spin, the picture until it starts | `rounds.control` |
 | POST `/admin/users` (returns a new `account`, `password` and `pin` once), POST `/admin/users/:id/pin` (returns a new `pin` once), PATCH `/admin/users/:id/status` | `users.write` |
 | POST `/admin/users/:id/coins` | `wallet.grant` |

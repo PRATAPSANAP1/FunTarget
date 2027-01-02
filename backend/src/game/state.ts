@@ -25,6 +25,24 @@ export function comingResult(round: GameRound) {
 /** An administrator may change the number of a turning wheel until this moment, in ms. Then it starts to slow down, and there is no time left to reach another number without a jerk. */
 export const numberClosesAt = (round: GameRound) => (round.spinEndsAt?.getTime() ?? 0) - (round.config as unknown as GameConfig).spinMs / 2;
 
+/**
+ * When betting closes if an administrator starts the game at `now`: the table's clock then shows one second less than a whole cycle, 59.
+ * Null if it cannot be started: only while waiting or betting, and once per round, so that a round cannot be held open for ever.
+ */
+export function startClosesAt(round: GameRound, cfg: GameConfig, now: number): Date | null {
+  const closesAt = new Date(now + cfg.bettingMs + cfg.spinMs + cfg.resultMs - 1_000);
+  if (round.status === 'WAITING') return closesAt;
+  if (round.status !== 'BETTING_OPEN' || round.bettingClosesAt!.getTime() <= now) return null;
+  return wasStarted(round) ? null : closesAt;
+}
+
+/** An administrator started this round: its betting is longer than the settings say. */
+export function wasStarted(round: GameRound) {
+  if (!round.bettingOpensAt || !round.bettingClosesAt) return false;
+  const { bettingMs, spinMs, resultMs } = round.config as unknown as GameConfig;
+  return round.bettingClosesAt.getTime() - round.bettingOpensAt.getTime() >= bettingMs + Math.max(1, spinMs + resultMs - 1_000);
+}
+
 /** Everything about a round that any player may see at this moment. */
 export function publicRound(round: RoundWithResult) {
   const cfg = round.config as unknown as GameConfig;

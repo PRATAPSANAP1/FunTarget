@@ -15,7 +15,7 @@ import { comingResult, numberClosesAt, publicRound, type RoundWithResult } from 
 const LOCK_TTL_MS = 5_000;
 const FOLLOWER_POLL_MS = 1_000;
 const WAITING_POLL_MS = 500;
-/** How soon the players' wheels hear of a number an administrator changed during the spin. */
+/** How soon the players hear that an administrator started the game, or changed the number during the spin. */
 const CHOICE_POLL_MS = 250;
 
 // Extend/release only when we still own the lock.
@@ -105,7 +105,9 @@ class RoomRunner {
     if (!(await this.lead())) return FOLLOWER_POLL_MS;
     await this.maintainPlayers();
 
+    if (!this.round) this.lastTimerSecond = -1;
     this.round ??= await this.loadOrCreate();
+    if (this.round) await this.followStart(this.round);
     const round = this.round;
     if (!round) return FOLLOWER_POLL_MS; // room not open and nothing left to finish
 
@@ -115,7 +117,7 @@ class RoomRunner {
         return this.waiting(round);
       case 'BETTING_OPEN':
         if (now >= round.bettingClosesAt!.getTime()) return this.lockBetting(round);
-        break;
+        return Math.min(CHOICE_POLL_MS, this.emitTimer(round));
       case 'BETTING_LOCKED':
         if (now >= round.spinStartsAt!.getTime()) return this.spin(round);
         break;
@@ -184,9 +186,20 @@ class RoomRunner {
     }
   }
 
+  /** If an administrator started the game, takes over the new time and tells the players. */
+  private async followStart(round: RoundWithResult) {
+    if (round.status !== 'WAITING' && round.status !== 'BETTING_OPEN') return;
+    const now = await prisma.gameRound.findUniqueOrThrow({ where: { id: round.id }, include: { result: true } });
+    if (now.status !== 'BETTING_OPEN' || now.bettingClosesAt?.getTime() === round.bettingClosesAt?.getTime()) return;
+    this.round = now;
+    this.lastTimerSecond = -1; // the next game:timer carries the new time
+    if (round.status === 'WAITING') this.emit('game:round-start', now);
+  }
+
   /** Conditionally moves the round on. Returns null, and drops local state, if someone else already did. */
   private async advance(round: RoundWithResult, data: Parameters<typeof prisma.gameRound.updateMany>[0]['data'], tx = prisma as Parameters<Parameters<typeof transact>[0]>[0]) {
-    const { count } = await tx.gameRound.updateMany({ where: { id: round.id, status: round.status }, data });
+    // The closing time is compared too: an administrator may have started the countdown again a moment ago.
+    const { count } = await tx.gameRound.updateMany({ where: { id: round.id, status: round.status, bettingClosesAt: round.bettingClosesAt }, data });
     if (count === 0) return null;
     return tx.gameRound.findUniqueOrThrow({ where: { id: round.id }, include: { result: true } });
   }

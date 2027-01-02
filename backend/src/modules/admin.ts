@@ -5,9 +5,9 @@ import type { Server } from 'socket.io';
 import { z } from 'zod';
 import { userChannel } from '../game/engine.js';
 import { countInRoom, countOnline } from '../game/presence.js';
-import { gameConfigSchema, roomConfigSchema } from '../game/rules.js';
-import { GAME_DEFAULTS_KEY, getGameDefaults, getStartingBalance, STARTING_BALANCE_KEY } from '../game/settings.js';
-import { numberClosesAt, publicRound } from '../game/state.js';
+import { gameConfigSchema, roomConfigSchema, type GameConfig } from '../game/rules.js';
+import { GAME_DEFAULTS_KEY, getGameDefaults, getStartingBalance, resolveRoomConfig, STARTING_BALANCE_KEY } from '../game/settings.js';
+import { numberClosesAt, publicRound, startClosesAt, wasStarted } from '../game/state.js';
 import { changeBalance } from '../game/wallet.js';
 import { audit } from '../lib/audit.js';
 import { isUniqueViolation, prisma, transact } from '../lib/db.js';
@@ -276,6 +276,8 @@ export function adminRouter(io: Server) {
             roundNumber: round.roundNumber,
             status: round.status,
             closesInMs: round.status === 'BETTING_OPEN' ? Math.max(0, round.bettingClosesAt!.getTime() - now) : null,
+            canStart: startClosesAt(round, round.config as unknown as GameConfig, now) !== null,
+            started: wasStarted(round),
             adminNumber: round.adminNumber,
             winningNumber: publicRound(round).result?.winningNumber ?? null,
             /** How long the number of the turning wheel can still be changed. */
@@ -292,6 +294,30 @@ export function adminRouter(io: Server) {
         })),
       ),
     });
+  });
+
+  /** Starts the game: betting opens, or starts again with the bets kept, and the table's clock goes to 59. Rounds also start without this. */
+  r.post('/control/:roundId/start', requirePermission('rounds.control'), async (req, res) => {
+    const id = uuid.parse(req.params.roundId);
+    const bettingClosesAt = await transact(async (tx) => {
+      const round = await tx.gameRound.findUnique({ where: { id }, include: { room: true } });
+      if (!round) throw notFound('Round');
+      const waiting = round.status === 'WAITING';
+      const config = waiting ? await resolveRoomConfig(round.room) : (round.config as unknown as GameConfig);
+      const now = Date.now();
+      const closesAt = round.room.status === 'OPEN' ? startClosesAt(round, config, now) : null;
+      // Conditional on what was read, so two presses or the engine closing the betting cannot both win.
+      const { count } = closesAt
+        ? await tx.gameRound.updateMany({
+            where: { id, status: round.status, bettingClosesAt: round.bettingClosesAt },
+            data: { bettingClosesAt: closesAt, ...(waiting && { status: 'BETTING_OPEN' as const, config, bettingOpensAt: new Date(now) }) },
+          })
+        : { count: 0 };
+      if (!count) throw conflict('CANNOT_START', 'The game can be started once per round, while betting is open.');
+      await audit({ ...actor(req), action: 'round.started', targetType: 'round', targetId: id, details: { from: round.status } }, tx);
+      return closesAt!;
+    });
+    res.json({ data: { id, bettingClosesAt: bettingClosesAt.getTime() } });
   });
 
   /** Chooses the number, the centre picture or both for this one round. Null gives it back to chance; what is left out stays as it is. */

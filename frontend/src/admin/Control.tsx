@@ -1,7 +1,7 @@
 import { User } from 'lucide-react';
 import { useState } from 'react';
 import ballArt from '../assets/ball.webp';
-import { errorMessage, get, patch } from '../lib/api';
+import { errorMessage, get, patch, post } from '../lib/api';
 import { coins, PICTURES, short, useLoad } from '../lib/format';
 import type { RoundStatus } from '../lib/types';
 import { Loaded, Notice } from '../ui/kit';
@@ -10,7 +10,7 @@ interface ControlRoom {
   id: string;
   name: string;
   activePlayers: number;
-  round?: { id: string; roundNumber: number; status: RoundStatus; closesInMs: number | null; adminNumber: number | null; numberClosesInMs: number | null; winningNumber: number | null; adminPicture: number | null; picture: number | null; bonusChance: number; multipliers: number[]; numbers: { number: number; players: number; coins: number }[] };
+  round?: { id: string; roundNumber: number; status: RoundStatus; closesInMs: number | null; canStart: boolean; started: boolean; adminNumber: number | null; numberClosesInMs: number | null; winningNumber: number | null; adminPicture: number | null; picture: number | null; bonusChance: number; multipliers: number[]; numbers: { number: number; players: number; coins: number }[] };
 }
 
 const STAGE: Record<RoundStatus, string> = {
@@ -26,15 +26,16 @@ const STAGE: Record<RoundStatus, string> = {
 export function Control() {
   const state = useLoad(() => get<ControlRoom[]>('/admin/control'), [], 1000);
   const [error, setError] = useState<string | null>(null);
-  const choose = async (roundId: string, body: { number: number | null } | { picture: number | null }) => {
+  const run = async (action: () => Promise<unknown>) => {
     setError(null);
     try {
-      await patch(`/admin/control/${roundId}`, body);
+      await action();
     } catch (err) {
       setError(errorMessage(err));
     }
     await state.reload();
   };
+  const choose = (roundId: string, body: { number: number | null } | { picture: number | null }) => run(() => patch(`/admin/control/${roundId}`, body));
   return (
     <div className="grid gap-4">
       <p className="text-mute">Press a number and the wheel stops there. You can change the number while the wheel spins, until it starts to slow down. Press a picture and the centre ball stops there: Double Bonus pays twice as much. Choose nothing and it is random. A choice lasts for one round, and players see "chosen by admin" with the result.</p>
@@ -60,6 +61,14 @@ export function Control() {
                   </div>
                   {round && (
                     <>
+                      <div className="mb-4 flex flex-wrap items-center gap-4">
+                        <button className="btn btn-gold" disabled={!round.canStart} onClick={() => void run(() => post(`/admin/control/${round.id}/start`))}>
+                          Start game
+                        </button>
+                        <p className="text-mute">
+                          {round.started ? 'Started by admin. The next rounds follow by themselves.' : 'Optional: starts the clock from 59 seconds. Without it the game runs by itself.'}
+                        </p>
+                      </div>
                       <div className="grid grid-cols-5 gap-1.5 sm:gap-2 lg:grid-cols-10">
                         {round.numbers.map((n) => {
                           const on = (round.winningNumber ?? round.adminNumber) === n.number;
